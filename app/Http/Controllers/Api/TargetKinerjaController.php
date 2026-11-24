@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\Indikator;
+use App\Models\SubKegiatan;
 use App\Models\TargetKinerja;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,94 +18,120 @@ class TargetKinerjaController extends Controller
     private function pesanValidasi(): array
     {
         return [
-            'id_indikator.required' => 'Indikator wajib dipilih.',
-            'id_indikator.uuid' => 'Format ID Indikator tidak valid.',
-            'id_indikator.exists' => 'Indikator yang dipilih tidak ditemukan.',
+            'id_sub_kegiatan.required' => 'Sub Kegiatan wajib dipilih.',
+            'id_sub_kegiatan.uuid' => 'Format ID Sub Kegiatan tidak valid.',
+            'id_sub_kegiatan.exists' => 'Sub Kegiatan yang dipilih tidak ditemukan.',
+
+            'bidang_id.required' => 'Bidang penanggung jawab wajib dipilih.',
+            'bidang_id.integer' => 'Format ID Bidang tidak valid.',
+            'bidang_id.exists' => 'Bidang yang dipilih tidak ditemukan.',
+
             'id_satuan.required' => 'Satuan wajib dipilih.',
             'id_satuan.uuid' => 'Format ID Satuan tidak valid.',
             'id_satuan.exists' => 'Satuan yang dipilih tidak ditemukan.',
+
             'tahun.required' => 'Tahun wajib diisi.',
             'tahun.integer' => 'Tahun harus berupa angka.',
             'tahun.min' => 'Tahun minimal 2000.',
             'tahun.max' => 'Tahun maksimal 2100.',
+
             'target_volume.required' => 'Target volume wajib diisi.',
             'target_volume.numeric' => 'Target volume harus berupa angka.',
             'target_volume.min' => 'Target volume minimal 0.',
+            'target_volume.regex' => 'Target volume maksimal memiliki 16 angka sebelum koma dan 2 angka di belakang koma.',
+
             'target_anggaran.required' => 'Target anggaran wajib diisi.',
             'target_anggaran.numeric' => 'Target anggaran harus berupa angka.',
             'target_anggaran.min' => 'Target anggaran minimal 0.',
+            'target_anggaran.regex' => 'Target anggaran maksimal memiliki 16 angka sebelum koma dan 2 angka di belakang koma.',
+
+            'id_indikator.prohibited' => 'Indikator diambil otomatis dari Sub Kegiatan.',
+            'kode_rekening.prohibited' => 'Kode Sub Kegiatan diisi otomatis oleh sistem.',
+            'status.prohibited' => 'Status Target Kinerja tidak boleh dikirim melalui formulir tambah atau ubah.',
         ];
     }
 
-    /**
-     * Nama atribut untuk pesan validasi.
-     */
     private function namaAtribut(): array
     {
         return [
-            'id_indikator' => 'Indikator',
+            'id_sub_kegiatan' => 'Sub Kegiatan',
+            'bidang_id' => 'Bidang Penanggung Jawab',
             'id_satuan' => 'Satuan',
             'tahun' => 'Tahun',
             'target_volume' => 'Target Volume',
             'target_anggaran' => 'Target Anggaran',
+            'id_indikator' => 'Indikator',
+            'kode_rekening' => 'Kode Sub Kegiatan',
+            'status' => 'Status',
         ];
     }
 
-    /**
-     * Relasi yang dimuat pada Target Kinerja.
-     */
+    private function hanyaSuperAdmin(Request $request): bool
+    {
+        return $request->user()?->role === 'super_admin';
+    }
+
     private function relasiTarget(): array
     {
         return [
-            'indikator.subKegiatan.kegiatan.program.bidangs',
+            'indikator.subKegiatan.kegiatan.program.urusan',
             'satuan',
+            'bidang',
         ];
     }
 
     /**
-     * Mengambil kode Sub Kegiatan dari Indikator.
+     * Mengambil Indikator dan kode Sub Kegiatan secara otomatis.
      *
-     * Target Kinerja hanya boleh menggunakan Indikator
-     * yang dimiliki oleh Sub Kegiatan.
+     * Setiap Sub Kegiatan harus memiliki satu Indikator.
+     * Target Kinerja hanya menggunakan Indikator tingkat Sub Kegiatan.
      */
-    private function ambilKodeSubKegiatan(string $idIndikator): string
+    private function ambilDataSubKegiatan(string $idSubKegiatan): array
     {
-        $indikator = Indikator::with([
-            'subKegiatan.kegiatan.program',
-        ])
-            ->where('id_indikator', $idIndikator)
+        $subKegiatan = SubKegiatan::with('indikator')
+            ->where('id_sub_kegiatan', $idSubKegiatan)
             ->first();
 
-        if (
-            !$indikator ||
-            $indikator->id_sub_kegiatan === null ||
-            $indikator->id_program !== null ||
-            $indikator->id_kegiatan !== null ||
-            !$indikator->subKegiatan ||
-            !$indikator->subKegiatan->kegiatan ||
-            !$indikator->subKegiatan->kegiatan->program
-        ) {
+        if (!$subKegiatan) {
             throw ValidationException::withMessages([
-                'id_indikator' => [
-                    'Target Kinerja hanya dapat menggunakan Indikator tingkat Sub Kegiatan.',
+                'id_sub_kegiatan' => [
+                    'Sub Kegiatan yang dipilih tidak ditemukan.',
                 ],
             ]);
         }
 
-        $kodeSubKegiatan = $indikator->subKegiatan->kode_sub_kegiatan;
+        $indikator = $subKegiatan->indikator;
+
+        if (
+            !$indikator ||
+            $indikator->id_sub_kegiatan !== $subKegiatan->id_sub_kegiatan ||
+            $indikator->id_program !== null ||
+            $indikator->id_kegiatan !== null
+        ) {
+            throw ValidationException::withMessages([
+                'id_sub_kegiatan' => [
+                    'Sub Kegiatan belum memiliki Indikator yang sesuai.',
+                ],
+            ]);
+        }
+
+        $kodeSubKegiatan = $subKegiatan->kode_sub_kegiatan;
 
         if (
             !is_string($kodeSubKegiatan) ||
             trim($kodeSubKegiatan) === ''
         ) {
             throw ValidationException::withMessages([
-                'id_indikator' => [
-                    'Kode Sub Kegiatan pada Indikator yang dipilih belum tersedia.',
+                'id_sub_kegiatan' => [
+                    'Kode Sub Kegiatan belum tersedia.',
                 ],
             ]);
         }
 
-        return $kodeSubKegiatan;
+        return [
+            'id_indikator' => $indikator->id_indikator,
+            'kode_rekening' => trim($kodeSubKegiatan),
+        ];
     }
 
     /**
@@ -131,17 +157,13 @@ class TargetKinerjaController extends Controller
 
         if ($query->exists()) {
             throw ValidationException::withMessages([
-                'id_indikator' => [
-                    'Target Kinerja untuk Indikator dan tahun tersebut sudah tersedia.',
+                'id_sub_kegiatan' => [
+                    'Target Kinerja untuk Sub Kegiatan dan tahun tersebut sudah tersedia.',
                 ],
             ]);
         }
     }
 
-    /**
-     * Memeriksa akses Target Kinerja berdasarkan relasi:
-     * Indikator -> Sub Kegiatan -> Kegiatan -> Program -> Bidang.
-     */
     private function memilikiAkses(
         TargetKinerja $target,
         Request $request
@@ -163,18 +185,7 @@ class TargetKinerjaController extends Controller
             return false;
         }
 
-        $program = $target->indikator
-            ?->subKegiatan
-            ?->kegiatan
-            ?->program;
-
-        if (!$program) {
-            return false;
-        }
-
-        return $program->bidangs()
-            ->where('bidangs.id', $user->bidang_id)
-            ->exists();
+        return (int) $target->bidang_id === (int) $user->bidang_id;
     }
 
     /**
@@ -195,6 +206,7 @@ class TargetKinerjaController extends Controller
             'id_data' => $target->id_target_kinerja,
             'data_sebelum' => $dataSebelum,
             'data_sesudah' => $dataSesudah,
+            'waktu_aktivitas' => now(),
             'keterangan' => $keterangan,
         ]);
     }
@@ -207,21 +219,32 @@ class TargetKinerjaController extends Controller
      */
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if (
+            !$user ||
+            !in_array($user->role, ['super_admin', 'admin_bidang'], true)
+        ) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses Target Kinerja.',
+            ], 403);
+        }
+
         $query = TargetKinerja::with($this->relasiTarget());
 
         if ($request->filled('tahun')) {
             $query->where('tahun', $request->tahun);
         }
 
-        if ($request->user()->role === 'admin_bidang') {
-            $idBidang = $request->user()->bidang_id;
+        if ($user->role === 'admin_bidang') {
+            if (!$user->bidang_id) {
+                return response()->json([
+                    'message' => 'Akun Admin Bidang belum memiliki bidang.',
+                    'data' => [],
+                ]);
+            }
 
-            $query->whereHas(
-                'indikator.subKegiatan.kegiatan.program.bidangs',
-                function ($q) use ($idBidang) {
-                    $q->where('bidangs.id', $idBidang);
-                }
-            );
+            $query->where('bidang_id', $user->bidang_id);
         }
 
         $data = $query
@@ -233,59 +256,86 @@ class TargetKinerjaController extends Controller
 
     /**
      * Menambahkan Target Kinerja.
-     * Khusus Super Admin melalui middleware route.
+     * Hanya Super Admin yang dapat menambahkan.
      */
     public function store(Request $request)
     {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk menambahkan Target Kinerja.',
+            ], 403);
+        }
+
         $validated = $request->validate([
-            'id_indikator' => [
+            'id_sub_kegiatan' => [
                 'required',
                 'uuid',
-                'exists:indikators,id_indikator',
+                'exists:sub_kegiatans,id_sub_kegiatan',
             ],
+
+            'bidang_id' => [
+                'required',
+                'integer',
+                'exists:bidangs,id',
+            ],
+
             'id_satuan' => [
                 'required',
                 'uuid',
                 'exists:satuans,id_satuan',
             ],
+
             'tahun' => [
                 'required',
                 'integer',
                 'min:2000',
                 'max:2100',
             ],
+
             'target_volume' => [
                 'required',
                 'numeric',
                 'min:0',
                 'regex:/^\d{1,16}(\.\d{1,2})?$/',
             ],
+
             'target_anggaran' => [
                 'required',
                 'numeric',
                 'min:0',
                 'regex:/^\d{1,16}(\.\d{1,2})?$/',
             ],
-            'kode_rekening' => ['prohibited'],
-            'status' => ['prohibited'],
+
+            'id_indikator' => [
+                'prohibited',
+            ],
+
+            'kode_rekening' => [
+                'prohibited',
+            ],
+
+            'status' => [
+                'prohibited',
+            ],
         ], $this->pesanValidasi(), $this->namaAtribut());
 
         return DB::transaction(function () use ($request, $validated) {
-            $kodeSubKegiatan = $this->ambilKodeSubKegiatan(
-                $validated['id_indikator']
+            $dataSubKegiatan = $this->ambilDataSubKegiatan(
+                $validated['id_sub_kegiatan']
             );
 
             $this->validasiDuplikasi(
-                $validated['id_indikator'],
-                $kodeSubKegiatan,
+                $dataSubKegiatan['id_indikator'],
+                $dataSubKegiatan['kode_rekening'],
                 (int) $validated['tahun']
             );
 
             $target = TargetKinerja::create([
-                'id_indikator' => $validated['id_indikator'],
+                'id_indikator' => $dataSubKegiatan['id_indikator'],
                 'id_satuan' => $validated['id_satuan'],
+                'bidang_id' => $validated['bidang_id'],
                 'tahun' => $validated['tahun'],
-                'kode_rekening' => $kodeSubKegiatan,
+                'kode_rekening' => $dataSubKegiatan['kode_rekening'],
                 'target_volume' => $validated['target_volume'],
                 'target_anggaran' => $validated['target_anggaran'],
                 'status' => 'Terbuka',
@@ -331,43 +381,69 @@ class TargetKinerjaController extends Controller
 
     /**
      * Mengubah Target Kinerja.
-     * Khusus Super Admin melalui middleware route.
+     * Hanya Super Admin yang dapat memperbarui.
      */
     public function update(
         Request $request,
         TargetKinerja $target_kinerja
     ) {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk memperbarui Target Kinerja.',
+            ], 403);
+        }
+
         $validated = $request->validate([
-            'id_indikator' => [
+            'id_sub_kegiatan' => [
                 'required',
                 'uuid',
-                'exists:indikators,id_indikator',
+                'exists:sub_kegiatans,id_sub_kegiatan',
             ],
+
+            'bidang_id' => [
+                'required',
+                'integer',
+                'exists:bidangs,id',
+            ],
+
             'id_satuan' => [
                 'required',
                 'uuid',
                 'exists:satuans,id_satuan',
             ],
+
             'tahun' => [
                 'required',
                 'integer',
                 'min:2000',
                 'max:2100',
             ],
+
             'target_volume' => [
                 'required',
                 'numeric',
                 'min:0',
                 'regex:/^\d{1,16}(\.\d{1,2})?$/',
             ],
+
             'target_anggaran' => [
                 'required',
                 'numeric',
                 'min:0',
                 'regex:/^\d{1,16}(\.\d{1,2})?$/',
             ],
-            'kode_rekening' => ['prohibited'],
-            'status' => ['prohibited'],
+
+            'id_indikator' => [
+                'prohibited',
+            ],
+
+            'kode_rekening' => [
+                'prohibited',
+            ],
+
+            'status' => [
+                'prohibited',
+            ],
         ], $this->pesanValidasi(), $this->namaAtribut());
 
         return DB::transaction(function () use (
@@ -400,22 +476,23 @@ class TargetKinerjaController extends Controller
 
             $dataSebelum = $target->toArray();
 
-            $kodeSubKegiatan = $this->ambilKodeSubKegiatan(
-                $validated['id_indikator']
+            $dataSubKegiatan = $this->ambilDataSubKegiatan(
+                $validated['id_sub_kegiatan']
             );
 
             $this->validasiDuplikasi(
-                $validated['id_indikator'],
-                $kodeSubKegiatan,
+                $dataSubKegiatan['id_indikator'],
+                $dataSubKegiatan['kode_rekening'],
                 (int) $validated['tahun'],
                 $target->id_target_kinerja
             );
 
             $target->update([
-                'id_indikator' => $validated['id_indikator'],
+                'id_indikator' => $dataSubKegiatan['id_indikator'],
                 'id_satuan' => $validated['id_satuan'],
+                'bidang_id' => $validated['bidang_id'],
                 'tahun' => $validated['tahun'],
-                'kode_rekening' => $kodeSubKegiatan,
+                'kode_rekening' => $dataSubKegiatan['kode_rekening'],
                 'target_volume' => $validated['target_volume'],
                 'target_anggaran' => $validated['target_anggaran'],
             ]);
@@ -440,12 +517,18 @@ class TargetKinerjaController extends Controller
 
     /**
      * Mengubah status Target Kinerja.
-     * Khusus Super Admin melalui middleware route.
+     * Hanya Super Admin yang dapat mengubah status.
      */
     public function ubahStatus(
         Request $request,
         TargetKinerja $target_kinerja
     ) {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengubah status Target Kinerja.',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'status' => [
                 'required',
@@ -501,6 +584,12 @@ class TargetKinerjaController extends Controller
         Request $request,
         TargetKinerja $target_kinerja
     ) {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk menghapus Target Kinerja.',
+            ], 403);
+        }
+
         return DB::transaction(function () use (
             $request,
             $target_kinerja

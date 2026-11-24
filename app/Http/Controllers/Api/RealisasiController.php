@@ -16,7 +16,8 @@ class RealisasiController extends Controller
     private function relasiRealisasi(): array
     {
         return [
-            'targetKinerja.indikator.subKegiatan.kegiatan.program.bidangs',
+            'targetKinerja.indikator.subKegiatan.kegiatan.program.urusan',
+            'targetKinerja.bidang',
             'periode',
             'penginput',
         ];
@@ -46,8 +47,12 @@ class RealisasiController extends Controller
         ];
     }
 
-    // Validasi nilai realisasi maksimal 16 angka sebelum koma
-    // dan 2 angka di belakang koma.
+    /**
+     * Validasi nilai realisasi:
+     * - Minimal 0.
+     * - Maksimal 16 angka sebelum koma.
+     * - Maksimal 2 angka setelah koma.
+     */
     private function aturanRealisasiVolume(): array
     {
         return [
@@ -69,41 +74,127 @@ class RealisasiController extends Controller
         ];
     }
 
-    // Mengubah angka desimal menjadi bilangan bulat berskala 100
-    // agar perbandingan target tidak bergantung pada presisi float.
-    private function keSatuanTerkecil($nilai): int
+    /**
+     * Mengubah angka desimal menjadi bilangan bulat berskala 100.
+     */
+    private function keSatuanTerkecil($nilai): string
     {
-        $nilai = number_format((float) $nilai, 2, '.', '');
-        [$bagianUtuh, $bagianDesimal] = explode('.', $nilai);
+        $nilai = trim((string) $nilai);
 
-        return ((int) $bagianUtuh * 100) + (int) $bagianDesimal;
+        if (
+            preg_match(
+                '/\A(\d+)(?:\.(\d{1,2}))?\z/',
+                $nilai,
+                $matches
+            ) !== 1
+        ) {
+            throw new \InvalidArgumentException(
+                'Format angka desimal tidak valid.'
+            );
+        }
+
+        $bagianUtuh = ltrim($matches[1], '0');
+
+        if ($bagianUtuh === '') {
+            $bagianUtuh = '0';
+        }
+
+        $bagianDesimal = str_pad(
+            $matches[2] ?? '',
+            2,
+            '0'
+        );
+
+        $hasil = ltrim(
+            $bagianUtuh . $bagianDesimal,
+            '0'
+        );
+
+        return $hasil === '' ? '0' : $hasil;
+    }
+
+    /**
+     * Menjumlahkan dua bilangan bulat berbentuk string.
+     */
+    private function tambahSatuanTerkecil(
+        string $angkaPertama,
+        string $angkaKedua
+    ): string {
+        $angkaPertama = strrev($angkaPertama);
+        $angkaKedua = strrev($angkaKedua);
+
+        $panjang = max(
+            strlen($angkaPertama),
+            strlen($angkaKedua)
+        );
+
+        $hasil = '';
+        $sisa = 0;
+
+        for ($i = 0; $i < $panjang; $i++) {
+            $digitPertama = isset($angkaPertama[$i])
+                ? (int) $angkaPertama[$i]
+                : 0;
+
+            $digitKedua = isset($angkaKedua[$i])
+                ? (int) $angkaKedua[$i]
+                : 0;
+
+            $jumlah = $digitPertama + $digitKedua + $sisa;
+
+            $hasil .= (string) ($jumlah % 10);
+            $sisa = intdiv($jumlah, 10);
+        }
+
+        if ($sisa > 0) {
+            $hasil .= (string) $sisa;
+        }
+
+        return strrev($hasil);
+    }
+
+    /**
+     * Membandingkan dua bilangan bulat berbentuk string.
+     */
+    private function bandingkanSatuanTerkecil(
+        string $angkaPertama,
+        string $angkaKedua
+    ): int {
+        $angkaPertama = ltrim($angkaPertama, '0');
+        $angkaKedua = ltrim($angkaKedua, '0');
+
+        $angkaPertama = $angkaPertama === ''
+            ? '0'
+            : $angkaPertama;
+
+        $angkaKedua = $angkaKedua === ''
+            ? '0'
+            : $angkaKedua;
+
+        if (strlen($angkaPertama) > strlen($angkaKedua)) {
+            return 1;
+        }
+
+        if (strlen($angkaPertama) < strlen($angkaKedua)) {
+            return -1;
+        }
+
+        return strcmp($angkaPertama, $angkaKedua) <=> 0;
     }
 
     /**
      * Memeriksa apakah Target Kinerja berasal dari Bidang pengguna.
-     *
-     * Program dapat terhubung dengan lebih dari satu Bidang
-     * melalui relasi many-to-many.
      */
     private function memilikiAksesBidang(
         TargetKinerja $target,
         int $idBidang
     ): bool {
-        $program = $target->indikator
-            ?->subKegiatan
-            ?->kegiatan
-            ?->program;
-
-        if (!$program) {
-            return false;
-        }
-
-        return $program->bidangs()
-            ->where('bidangs.id', $idBidang)
-            ->exists();
+        return (int) $target->bidang_id === $idBidang;
     }
 
-    // Memeriksa kewajiban catatan evaluasi akhir tahun.
+    /**
+     * Memeriksa kewajiban catatan evaluasi akhir tahun.
+     */
     private function validasiEvaluasiAkhirTahun(
         TargetKinerja $target,
         Periode $periode,
@@ -112,38 +203,36 @@ class RealisasiController extends Controller
         ?string $permasalahan,
         ?string $upayaTindakLanjut
     ): void {
-        // Hitung realisasi bulan lain dalam tahun yang sama.
-        // Baris yang sedang disimpan dikecualikan.
         $totalRealisasiLain = Realisasi::query()
             ->where('id_target_kinerja', $target->id_target_kinerja)
             ->whereHas('periode', function ($query) use ($periode) {
                 $query->where('tahun', $periode->tahun);
             })
-            ->when($realisasiSaatIni, function ($query) use ($realisasiSaatIni) {
-                $query->where(
-                    'id_realisasi',
-                    '!=',
-                    $realisasiSaatIni->id_realisasi
-                );
-            })
+            ->when(
+                $realisasiSaatIni,
+                function ($query) use ($realisasiSaatIni) {
+                    $query->where(
+                        'id_realisasi',
+                        '!=',
+                        $realisasiSaatIni->id_realisasi
+                    );
+                }
+            )
             ->sum('realisasi_volume');
 
-        // Hitung total realisasi tahunan setelah perubahan disimpan.
-        $totalTahunan = $this->keSatuanTerkecil($totalRealisasiLain)
-            + $this->keSatuanTerkecil($realisasiVolume);
+        $totalTahunan = $this->tambahSatuanTerkecil(
+            $this->keSatuanTerkecil($totalRealisasiLain),
+            $this->keSatuanTerkecil($realisasiVolume)
+        );
 
         $targetTahunan = $this->keSatuanTerkecil(
             $target->target_volume
         );
 
-        // Jika periode yang sedang disimpan adalah Desember,
-        // gunakan catatan yang sedang dikirim atau dipertahankan.
         if ((int) $periode->bulan === 12) {
             $catatanPermasalahan = $permasalahan;
             $catatanTindakLanjut = $upayaTindakLanjut;
         } else {
-            // Jika bukan Desember, periksa apakah realisasi Desember
-            // untuk Target Kinerja dan tahun tersebut sudah tersedia.
             $realisasiDesember = Realisasi::query()
                 ->where('id_target_kinerja', $target->id_target_kinerja)
                 ->whereHas('periode', function ($query) use ($periode) {
@@ -152,8 +241,6 @@ class RealisasiController extends Controller
                 })
                 ->first();
 
-            // Jika realisasi Desember belum tersedia,
-            // validasi catatan akhir tahun belum diperlukan.
             if (!$realisasiDesember) {
                 return;
             }
@@ -162,9 +249,12 @@ class RealisasiController extends Controller
             $catatanTindakLanjut = $realisasiDesember->upaya_tindak_lanjut;
         }
 
-        // Jika total realisasi masih di bawah target tahunan,
-        // kedua catatan evaluasi Desember wajib tersedia.
-        if ($totalTahunan < $targetTahunan) {
+        if (
+            $this->bandingkanSatuanTerkecil(
+                $totalTahunan,
+                $targetTahunan
+            ) < 0
+        ) {
             $pesan = [];
 
             if (blank($catatanPermasalahan)) {
@@ -185,10 +275,12 @@ class RealisasiController extends Controller
         }
     }
 
-    // Menampilkan daftar realisasi.
-    // Super Admin melihat semua data.
-    // Admin Bidang hanya melihat data bidangnya sendiri
-    // yang diinput oleh akun yang sedang login.
+    /**
+     * Menampilkan daftar Realisasi.
+     * Super Admin melihat semua data.
+     * Admin Bidang hanya melihat data yang diinput sendiri
+     * dan berasal dari Bidangnya.
+     */
     public function index(Request $request)
     {
         $user = $request->user();
@@ -202,16 +294,17 @@ class RealisasiController extends Controller
         $query = Realisasi::with($this->relasiRealisasi());
 
         if ($user->role === 'admin_bidang') {
+            if (!$user->bidang_id) {
+                return response()->json([
+                    'message' => 'Akun Admin Bidang belum memiliki Bidang.',
+                    'data' => [],
+                ]);
+            }
+
             $query->where('id_penginput', $user->id)
-                ->whereHas(
-                    'targetKinerja.indikator.subKegiatan.kegiatan.program.bidangs',
-                    function ($programQuery) use ($user) {
-                        $programQuery->where(
-                            'bidangs.id',
-                            $user->bidang_id
-                        );
-                    }
-                );
+                ->whereHas('targetKinerja', function ($targetQuery) use ($user) {
+                    $targetQuery->where('bidang_id', $user->bidang_id);
+                });
         }
 
         if ($request->filled('id_periode')) {
@@ -234,7 +327,10 @@ class RealisasiController extends Controller
         ]);
     }
 
-    // Menginput realisasi baru atau memperbarui data yang sudah ada.
+    /**
+     * Menginput Realisasi baru atau memperbarui data yang sudah ada.
+     * Satu Target Kinerja hanya memiliki satu Realisasi untuk setiap Periode.
+     */
     public function store(Request $request)
     {
         $user = $request->user();
@@ -245,6 +341,12 @@ class RealisasiController extends Controller
             ], 403);
         }
 
+        if (!$user->bidang_id) {
+            return response()->json([
+                'message' => 'Akun Admin Bidang belum memiliki Bidang.',
+            ], 403);
+        }
+
         $validated = $request->validate(
             [
                 'id_target_kinerja' => [
@@ -252,21 +354,17 @@ class RealisasiController extends Controller
                     'uuid',
                     'exists:target_kinerja,id_target_kinerja',
                 ],
-
                 'id_periode' => [
                     'required',
                     'uuid',
                     'exists:periodes,id_periode',
                 ],
-
                 'realisasi_volume' => $this->aturanRealisasiVolume(),
-
                 'permasalahan' => [
                     'nullable',
                     'string',
                     'max:10000',
                 ],
-
                 'upaya_tindak_lanjut' => [
                     'nullable',
                     'string',
@@ -282,9 +380,10 @@ class RealisasiController extends Controller
             $user
         ) {
             // 1. Ambil Target Kinerja dan kunci barisnya.
-            $target = TargetKinerja::with(
-                'indikator.subKegiatan.kegiatan.program.bidangs'
-            )
+            $target = TargetKinerja::with([
+                'indikator.subKegiatan.kegiatan.program.urusan',
+                'bidang',
+            ])
                 ->where(
                     'id_target_kinerja',
                     $validated['id_target_kinerja']
@@ -292,12 +391,17 @@ class RealisasiController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 2. Pastikan target berasal dari salah satu Bidang pengguna.
-            if (!$this->memilikiAksesBidang($target, (int) $user->bidang_id)) {
+            // 2. Pastikan target berasal dari Bidang pengguna.
+            if (
+                !$this->memilikiAksesBidang(
+                    $target,
+                    (int) $user->bidang_id
+                )
+            ) {
                 abort(403, 'Kamu tidak memiliki akses ke Target Kinerja ini.');
             }
 
-            // 3. Ambil dan kunci periode.
+            // 3. Ambil dan kunci Periode.
             $periode = Periode::where(
                 'id_periode',
                 $validated['id_periode']
@@ -305,22 +409,31 @@ class RealisasiController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 4. Periksa status periode.
+            // 4. Periksa status Periode.
             if ($periode->status !== 'Terbuka') {
-                abort(422, 'Realisasi hanya dapat diinput atau diperbarui ketika periode berstatus Terbuka.');
+                abort(
+                    422,
+                    'Realisasi hanya dapat diinput atau diperbarui ketika periode berstatus Terbuka.'
+                );
             }
 
             // 5. Periksa status Target Kinerja.
             if ($target->status !== 'Terbuka') {
-                abort(422, 'Target Kinerja sedang Terkunci sehingga realisasi tidak dapat diubah.');
+                abort(
+                    422,
+                    'Target Kinerja sedang Terkunci sehingga realisasi tidak dapat diubah.'
+                );
             }
 
-            // 6. Pastikan tahun target dan periode sama.
+            // 6. Pastikan tahun Target Kinerja dan Periode sama.
             if ((int) $target->tahun !== (int) $periode->tahun) {
-                abort(422, 'Tahun Periode tidak sesuai dengan tahun Target Kinerja.');
+                abort(
+                    422,
+                    'Tahun Periode tidak sesuai dengan tahun Target Kinerja.'
+                );
             }
 
-            // 7. Cari data realisasi yang sudah ada.
+            // 7. Cari Realisasi yang sudah ada untuk target dan periode.
             $realisasi = Realisasi::where(
                 'id_target_kinerja',
                 $target->id_target_kinerja
@@ -331,8 +444,7 @@ class RealisasiController extends Controller
 
             $dataBaru = $realisasi === null;
 
-            // Jika data sudah dibuat oleh Admin Bidang lain,
-            // akun yang sedang login tidak boleh mengambil alih data tersebut.
+            // Cegah akun lain mengambil alih data.
             if (
                 $realisasi &&
                 (int) $realisasi->id_penginput !== (int) $user->id
@@ -344,7 +456,6 @@ class RealisasiController extends Controller
             }
 
             // 8. Tentukan nilai akhir kedua catatan.
-            // Jika tidak dikirim ketika memperbarui, nilai lama dipertahankan.
             $permasalahan = array_key_exists('permasalahan', $validated)
                 ? $validated['permasalahan']
                 : ($realisasi?->permasalahan);
@@ -366,7 +477,7 @@ class RealisasiController extends Controller
                 $upayaTindakLanjut
             );
 
-            // 10. Simpan atau perbarui data yang sama.
+            // 10. Simpan atau perbarui data Realisasi.
             if ($dataBaru) {
                 $realisasi = Realisasi::create([
                     'id_target_kinerja' => $target->id_target_kinerja,
@@ -422,8 +533,11 @@ class RealisasiController extends Controller
         ], $dataBaru ? 201 : 200);
     }
 
-    // Menampilkan detail satu data realisasi.
-    // Admin Bidang hanya dapat melihat realisasi milik akunnya sendiri.
+    /**
+     * Menampilkan detail satu data Realisasi.
+     * Admin Bidang hanya dapat melihat Realisasi yang diinput
+     * oleh akunnya sendiri dan berasal dari Bidangnya.
+     */
     public function show(Request $request, Realisasi $realisasi)
     {
         $user = $request->user();
@@ -435,20 +549,20 @@ class RealisasiController extends Controller
         }
 
         if ($user->role === 'admin_bidang') {
+            if (!$user->bidang_id) {
+                return response()->json([
+                    'message' => 'Akun Admin Bidang belum memiliki Bidang.',
+                ], 403);
+            }
+
             $memilikiAkses = Realisasi::where(
                 'id_realisasi',
                 $realisasi->id_realisasi
             )
                 ->where('id_penginput', $user->id)
-                ->whereHas(
-                    'targetKinerja.indikator.subKegiatan.kegiatan.program.bidangs',
-                    function ($query) use ($user) {
-                        $query->where(
-                            'bidangs.id',
-                            $user->bidang_id
-                        );
-                    }
-                )
+                ->whereHas('targetKinerja', function ($targetQuery) use ($user) {
+                    $targetQuery->where('bidang_id', $user->bidang_id);
+                })
                 ->exists();
 
             if (!$memilikiAkses) {
@@ -466,8 +580,10 @@ class RealisasiController extends Controller
         ]);
     }
 
-    // Memperbarui realisasi yang sudah ada.
-    // Admin Bidang hanya dapat memperbarui data yang diinput sendiri.
+    /**
+     * Memperbarui Realisasi yang sudah ada.
+     * Admin Bidang hanya dapat memperbarui data yang diinput sendiri.
+     */
     public function update(Request $request, Realisasi $realisasi)
     {
         $user = $request->user();
@@ -478,16 +594,20 @@ class RealisasiController extends Controller
             ], 403);
         }
 
+        if (!$user->bidang_id) {
+            return response()->json([
+                'message' => 'Akun Admin Bidang belum memiliki Bidang.',
+            ], 403);
+        }
+
         $validated = $request->validate(
             [
                 'realisasi_volume' => $this->aturanRealisasiVolume(),
-
                 'permasalahan' => [
                     'nullable',
                     'string',
                     'max:10000',
                 ],
-
                 'upaya_tindak_lanjut' => [
                     'nullable',
                     'string',
@@ -511,7 +631,7 @@ class RealisasiController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 2. Periksa kepemilikan Realisasi terlebih dahulu.
+            // 2. Periksa kepemilikan Realisasi.
             if ((int) $realisasi->id_penginput !== (int) $user->id) {
                 abort(
                     403,
@@ -520,9 +640,10 @@ class RealisasiController extends Controller
             }
 
             // 3. Ambil Target Kinerja dan kunci barisnya.
-            $target = TargetKinerja::with(
-                'indikator.subKegiatan.kegiatan.program.bidangs'
-            )
+            $target = TargetKinerja::with([
+                'indikator.subKegiatan.kegiatan.program.urusan',
+                'bidang',
+            ])
                 ->where(
                     'id_target_kinerja',
                     $realisasi->id_target_kinerja
@@ -531,11 +652,16 @@ class RealisasiController extends Controller
                 ->firstOrFail();
 
             // 4. Pastikan Target Kinerja berasal dari Bidang pengguna.
-            if (!$this->memilikiAksesBidang($target, (int) $user->bidang_id)) {
+            if (
+                !$this->memilikiAksesBidang(
+                    $target,
+                    (int) $user->bidang_id
+                )
+            ) {
                 abort(403, 'Kamu tidak memiliki akses ke Target Kinerja ini.');
             }
 
-            // 5. Ambil dan kunci periode.
+            // 5. Ambil dan kunci Periode.
             $periode = Periode::where(
                 'id_periode',
                 $realisasi->id_periode
@@ -543,19 +669,28 @@ class RealisasiController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 6. Periksa status periode.
+            // 6. Periksa status Periode.
             if ($periode->status !== 'Terbuka') {
-                abort(422, 'Realisasi tidak dapat diperbarui karena periode tidak berstatus Terbuka.');
+                abort(
+                    422,
+                    'Realisasi tidak dapat diperbarui karena periode tidak berstatus Terbuka.'
+                );
             }
 
             // 7. Periksa status Target Kinerja.
             if ($target->status !== 'Terbuka') {
-                abort(422, 'Target Kinerja sedang Terkunci sehingga realisasi tidak dapat diubah.');
+                abort(
+                    422,
+                    'Target Kinerja sedang Terkunci sehingga realisasi tidak dapat diubah.'
+                );
             }
 
-            // 8. Pastikan tahun target dan periode sama.
+            // 8. Pastikan tahun Target Kinerja dan Periode sama.
             if ((int) $target->tahun !== (int) $periode->tahun) {
-                abort(422, 'Tahun Periode tidak sesuai dengan tahun Target Kinerja.');
+                abort(
+                    422,
+                    'Tahun Periode tidak sesuai dengan tahun Target Kinerja.'
+                );
             }
 
             // 9. Simpan kondisi sebelum perubahan.
@@ -564,7 +699,6 @@ class RealisasiController extends Controller
             )->toArray();
 
             // 10. Tentukan nilai akhir catatan.
-            // Catatan lama dipertahankan jika field tidak dikirim.
             $permasalahan = array_key_exists('permasalahan', $validated)
                 ? $validated['permasalahan']
                 : $realisasi->permasalahan;
@@ -586,7 +720,7 @@ class RealisasiController extends Controller
                 $upayaTindakLanjut
             );
 
-            // 12. Perbarui data Realisasi tanpa mengubah pemiliknya.
+            // 12. Perbarui data tanpa mengubah pemiliknya.
             $realisasi->update([
                 'realisasi_volume' => $validated['realisasi_volume'],
                 'permasalahan' => $permasalahan,

@@ -17,9 +17,9 @@ class IndikatorController extends Controller
     private function relasiIndikator(): array
     {
         return [
-            'program.bidangs',
-            'kegiatan.program.bidangs',
-            'subKegiatan.kegiatan.program.bidangs',
+            'program.urusan',
+            'kegiatan.program.urusan',
+            'subKegiatan.kegiatan.program.urusan',
         ];
     }
 
@@ -31,7 +31,6 @@ class IndikatorController extends Controller
             'uuid' => ':attribute harus berupa UUID yang valid.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'max' => ':attribute maksimal :max karakter.',
-            'prohibited' => ':attribute tidak boleh dikirim karena tidak digunakan pada fitur ini.',
         ];
     }
 
@@ -45,10 +44,6 @@ class IndikatorController extends Controller
             'deskripsi' => 'Deskripsi',
             'output' => 'Output',
             'penanggung_jawab' => 'Penanggung Jawab',
-            'kode_indikator' => 'Kode Indikator',
-            'satuan' => 'Satuan',
-            'jenis_indikator' => 'Jenis Indikator',
-            'status' => 'Status',
         ];
     }
 
@@ -107,62 +102,6 @@ class IndikatorController extends Controller
     }
 
     /**
-     * Memeriksa akses indikator melalui relasi Program-Bidang.
-     */
-    private function memilikiAkses(
-        Indikator $indikator,
-        Request $request
-    ): bool {
-        $user = $request->user();
-
-        if (!$user) {
-            return false;
-        }
-
-        if ($user->role === 'super_admin') {
-            return true;
-        }
-
-        if (
-            $user->role !== 'admin_bidang'
-            || !$user->bidang_id
-        ) {
-            return false;
-        }
-
-        $bidangId = $user->bidang_id;
-
-        if ($indikator->id_program !== null) {
-            return $indikator->program()
-                ->whereHas('bidangs', function ($q) use ($bidangId) {
-                    $q->where('bidangs.id', $bidangId);
-                })
-                ->exists();
-        }
-
-        if ($indikator->id_kegiatan !== null) {
-            return $indikator->kegiatan()
-                ->whereHas('program.bidangs', function ($q) use ($bidangId) {
-                    $q->where('bidangs.id', $bidangId);
-                })
-                ->exists();
-        }
-
-        if ($indikator->id_sub_kegiatan !== null) {
-            return $indikator->subKegiatan()
-                ->whereHas(
-                    'kegiatan.program.bidangs',
-                    function ($q) use ($bidangId) {
-                        $q->where('bidangs.id', $bidangId);
-                    }
-                )
-                ->exists();
-        }
-
-        return false;
-    }
-
-    /**
      * Memeriksa apakah terdapat Realisasi lebih dari 0.
      */
     private function memilikiRealisasiPositif(
@@ -177,41 +116,19 @@ class IndikatorController extends Controller
 
     /**
      * Menampilkan daftar indikator.
+     * Hanya Super Admin yang dapat mengakses Master Data.
      */
     public function index(Request $request)
     {
-        $query = Indikator::with(
-            $this->relasiIndikator()
-        );
-
-        $user = $request->user();
-
-        if ($user->role === 'admin_bidang') {
-            $bidangId = $user->bidang_id;
-
-            $query->where(function ($q) use ($bidangId) {
-                $q->whereHas(
-                    'program.bidangs',
-                    function ($subQuery) use ($bidangId) {
-                        $subQuery->where('bidangs.id', $bidangId);
-                    }
-                )
-                ->orWhereHas(
-                    'kegiatan.program.bidangs',
-                    function ($subQuery) use ($bidangId) {
-                        $subQuery->where('bidangs.id', $bidangId);
-                    }
-                )
-                ->orWhereHas(
-                    'subKegiatan.kegiatan.program.bidangs',
-                    function ($subQuery) use ($bidangId) {
-                        $subQuery->where('bidangs.id', $bidangId);
-                    }
-                );
-            });
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses fitur ini.',
+            ], 403);
         }
 
-        $indikators = $query
+        $indikators = Indikator::with(
+            $this->relasiIndikator()
+        )
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -223,6 +140,7 @@ class IndikatorController extends Controller
 
     /**
      * Menambahkan indikator baru.
+     * Hanya Super Admin yang dapat menambahkan.
      */
     public function store(Request $request)
     {
@@ -239,55 +157,33 @@ class IndikatorController extends Controller
                     'uuid',
                     'exists:programs,id_program',
                 ],
-
                 'id_kegiatan' => [
                     'nullable',
                     'uuid',
                     'exists:kegiatans,id_kegiatan',
                 ],
-
                 'id_sub_kegiatan' => [
                     'nullable',
                     'uuid',
                     'exists:sub_kegiatans,id_sub_kegiatan',
                 ],
-
                 'nama_indikator' => [
                     'required',
                     'string',
                     'max:255',
                 ],
-
                 'deskripsi' => [
                     'nullable',
                     'string',
                 ],
-
                 'output' => [
                     'nullable',
                     'string',
                 ],
-
                 'penanggung_jawab' => [
                     'nullable',
                     'string',
                     'max:255',
-                ],
-
-                'kode_indikator' => [
-                    'prohibited',
-                ],
-
-                'satuan' => [
-                    'prohibited',
-                ],
-
-                'jenis_indikator' => [
-                    'prohibited',
-                ],
-
-                'status' => [
-                    'prohibited',
                 ],
             ],
             $this->pesanValidasi(),
@@ -305,9 +201,6 @@ class IndikatorController extends Controller
                 $request,
                 $validated
             ) {
-                /*
-                 * Memastikan induk belum memiliki Indikator.
-                 */
                 if ($this->indukSudahDigunakan($validated)) {
                     return response()->json([
                         'message' => 'Induk yang dipilih sudah memiliki Indikator. Setiap Program, Kegiatan, dan Sub Kegiatan hanya boleh memiliki satu Indikator.',
@@ -347,9 +240,16 @@ class IndikatorController extends Controller
 
     /**
      * Menampilkan detail indikator.
+     * Hanya Super Admin yang dapat mengakses Master Data.
      */
     public function show(Request $request, string $id)
     {
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses fitur ini.',
+            ], 403);
+        }
+
         $indikator = Indikator::with(
             $this->relasiIndikator()
         )->find($id);
@@ -360,12 +260,6 @@ class IndikatorController extends Controller
             ], 404);
         }
 
-        if (!$this->memilikiAkses($indikator, $request)) {
-            return response()->json([
-                'message' => 'Kamu tidak memiliki akses ke data indikator ini.',
-            ], 403);
-        }
-
         return response()->json([
             'message' => 'Detail indikator berhasil diambil.',
             'data' => $indikator,
@@ -374,6 +268,7 @@ class IndikatorController extends Controller
 
     /**
      * Memperbarui data indikator.
+     * Hanya Super Admin yang dapat memperbarui.
      */
     public function update(Request $request, string $id)
     {
@@ -391,61 +286,39 @@ class IndikatorController extends Controller
                     'uuid',
                     'exists:programs,id_program',
                 ],
-
                 'id_kegiatan' => [
                     'sometimes',
                     'nullable',
                     'uuid',
                     'exists:kegiatans,id_kegiatan',
                 ],
-
                 'id_sub_kegiatan' => [
                     'sometimes',
                     'nullable',
                     'uuid',
                     'exists:sub_kegiatans,id_sub_kegiatan',
                 ],
-
                 'nama_indikator' => [
                     'sometimes',
                     'required',
                     'string',
                     'max:255',
                 ],
-
                 'deskripsi' => [
                     'sometimes',
                     'nullable',
                     'string',
                 ],
-
                 'output' => [
                     'sometimes',
                     'nullable',
                     'string',
                 ],
-
                 'penanggung_jawab' => [
                     'sometimes',
                     'nullable',
                     'string',
                     'max:255',
-                ],
-
-                'kode_indikator' => [
-                    'prohibited',
-                ],
-
-                'satuan' => [
-                    'prohibited',
-                ],
-
-                'jenis_indikator' => [
-                    'prohibited',
-                ],
-
-                'status' => [
-                    'prohibited',
                 ],
             ],
             $this->pesanValidasi(),

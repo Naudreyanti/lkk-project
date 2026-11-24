@@ -55,9 +55,14 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/periode/{id}', [PeriodeController::class, 'show']);
 
             // MASTER DATA DAN MASTER SATUAN
-            // DAPAT DIAKSES SUPER ADMIN DAN ADMIN BIDANG
+            // HANYA DAPAT DIAKSES SUPER ADMIN
 
-            Route::middleware('role:super_admin,admin_bidang')->group(function () {
+            Route::middleware('role:super_admin')->group(function () {
+
+                // URUSAN
+
+                Route::get('/urusan', [UrusanController::class, 'index']);
+                Route::get('/urusan/{urusan}', [UrusanController::class, 'show']);
 
                 // PROGRAM
 
@@ -141,7 +146,6 @@ Route::middleware('auth:sanctum')->group(function () {
                     );
 
                     // MASTER URUSAN
-                    // CRUD KHUSUS SUPER ADMIN
 
                     Route::apiResource('urusan', UrusanController::class);
 
@@ -180,7 +184,6 @@ Route::middleware('auth:sanctum')->group(function () {
                     Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
 
                     // MASTER SATUAN
-                    // CRUD KHUSUS SUPER ADMIN
 
                     Route::post('/satuan', [SatuanController::class, 'store']);
                     Route::put('/satuan/{satuan}', [SatuanController::class, 'update']);

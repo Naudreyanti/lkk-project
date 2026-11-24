@@ -22,6 +22,7 @@ class TargetKinerja extends Model
     protected $fillable = [
         'id_indikator',
         'id_satuan',
+        'bidang_id',
         'tahun',
         'kode_rekening',
         'target_volume',
@@ -32,6 +33,7 @@ class TargetKinerja extends Model
     protected function casts(): array
     {
         return [
+            'bidang_id' => 'integer',
             'tahun' => 'integer',
             'target_volume' => 'decimal:2',
             'target_anggaran' => 'decimal:2',
@@ -59,6 +61,18 @@ class TargetKinerja extends Model
             Satuan::class,
             'id_satuan',
             'id_satuan'
+        );
+    }
+
+    /**
+     * Relasi ke Bidang penanggung jawab.
+     */
+    public function bidang(): BelongsTo
+    {
+        return $this->belongsTo(
+            Bidang::class,
+            'bidang_id',
+            'id'
         );
     }
 

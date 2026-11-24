@@ -31,19 +31,18 @@ class ProgramController extends Controller
     {
         return [
             'id_urusan' => 'Urusan',
-            'id_bidang' => 'Daftar Bidang',
-            'id_bidang.*' => 'Bidang',
             'kode_program' => 'Kode Program',
             'nama_program' => 'Nama Program',
             'deskripsi' => 'Deskripsi',
+            'indikator.nama_indikator' => 'Nama Indikator Program',
+            'indikator.deskripsi' => 'Deskripsi Indikator',
+            'indikator.output' => 'Output Indikator',
+            'indikator.penanggung_jawab' => 'Penanggung Jawab Indikator',
             'status' => 'Status',
             'tahun' => 'Tahun',
         ];
     }
 
-    /**
-     * Memastikan Kode Program unik secara global.
-     */
     private function pastikanKodeProgramUnik(
         string $kodeProgram,
         ?string $ignoreId = null
@@ -63,79 +62,25 @@ class ProgramController extends Controller
         }
     }
 
-    /**
-     * Menampilkan daftar Program.
-     * Admin Bidang hanya dapat melihat Program
-     * yang terhubung dengan bidangnya sendiri.
-     *
-     * Informasi Urusan tidak ditampilkan pada endpoint bersama.
-     */
-    public function index(Request $request)
+    private function aturanValidasi(bool $update = false): array
     {
-        $query = Program::with('bidangs');
+        $awalan = $update ? 'sometimes' : 'required';
 
-        if ($request->user()->role === 'admin_bidang') {
-            $query->whereHas('bidangs', function ($q) use ($request) {
-                $q->where(
-                    'bidangs.id',
-                    $request->user()->bidang_id
-                );
-            });
-        }
-
-        $programs = $query
-            ->orderBy('kode_program')
-            ->get();
-
-        return response()->json([
-            'message' => 'Data program berhasil diambil.',
-            'data' => $programs,
-        ]);
-    }
-
-    /**
-     * Menambahkan Program baru.
-     * Hanya Super Admin yang dapat menambahkan.
-     *
-     * Satu Program dapat dihubungkan dengan beberapa Bidang.
-     * Program boleh memiliki Urusan atau berdiri sendiri.
-     */
-    public function store(Request $request)
-    {
-        if ($request->user()->role !== 'super_admin') {
-            return response()->json([
-                'message' => 'Kamu tidak memiliki izin untuk menambahkan data program.',
-            ], 403);
-        }
-
-        $validated = $request->validate([
+        return [
             'id_urusan' => [
-                'nullable',
+                $awalan,
                 'uuid',
                 'exists:urusans,id_urusan',
             ],
 
-            'id_bidang' => [
-                'required',
-                'array',
-                'min:1',
-            ],
-
-            'id_bidang.*' => [
-                'required',
-                'integer',
-                'distinct',
-                'exists:bidangs,id',
-            ],
-
             'kode_program' => [
-                'required',
+                $awalan,
                 'string',
                 'max:255',
             ],
 
             'nama_program' => [
-                'required',
+                $awalan,
                 'string',
                 'max:255',
             ],
@@ -145,14 +90,66 @@ class ProgramController extends Controller
                 'string',
             ],
 
-            'status' => [
-                'prohibited',
+            'indikator' => [
+                $awalan,
+                'array',
             ],
 
-            'tahun' => [
-                'prohibited',
+            'indikator.nama_indikator' => [
+                $awalan,
+                'required',
+                'string',
+                'max:255',
             ],
-        ], $this->pesanValidasi(), $this->namaAtribut());
+
+            'indikator.deskripsi' => [
+                'nullable',
+                'string',
+            ],
+
+            'indikator.output' => [
+                'nullable',
+                'string',
+            ],
+
+            'indikator.penanggung_jawab' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+
+            'id_bidang' => ['prohibited'],
+            'status' => ['prohibited'],
+            'tahun' => ['prohibited'],
+        ];
+    }
+
+    public function index(Request $request)
+    {
+        $query = Program::with([
+            'urusan',
+            'indikator',
+        ]);
+
+        return response()->json([
+            'message' => 'Data program berhasil diambil.',
+            'data' => $query->orderBy('kode_program')->get(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk menambahkan data program.',
+            ], 403);
+        }
+
+        $validated = $request->validate(
+            $this->aturanValidasi(),
+            $this->pesanValidasi(),
+            $this->namaAtribut()
+        );
 
         $this->pastikanKodeProgramUnik(
             $validated['kode_program']
@@ -162,18 +159,18 @@ class ProgramController extends Controller
             $validated,
             $request
         ) {
-            $idBidang = $validated['id_bidang'];
+            $dataIndikator = $validated['indikator'];
 
-            unset($validated['id_bidang']);
+            unset($validated['indikator']);
 
-            // Simpan Program beserta id_urusan jika dipilih.
-            // Jika tidak dipilih, id_urusan bernilai null.
             $program = Program::create($validated);
 
-            // Hubungkan Program dengan seluruh Bidang pilihan.
-            $program->bidangs()->sync($idBidang);
+            $program->indikator()->create($dataIndikator);
 
-            $program->load('bidangs');
+            $program->load([
+                'urusan',
+                'indikator',
+            ]);
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -182,25 +179,24 @@ class ProgramController extends Controller
                 'id_data' => $program->id_program,
                 'data_sebelum' => null,
                 'data_sesudah' => $program->toArray(),
-                'keterangan' => 'Menambahkan data Program, relasi Urusan, dan relasi Bidang pada Master Data.',
+                'keterangan' => 'Menambahkan Program beserta Indikator.',
             ]);
 
             return $program;
         });
 
         return response()->json([
-            'message' => 'Program berhasil ditambahkan.',
+            'message' => 'Program beserta Indikator berhasil ditambahkan.',
             'data' => $program,
         ], 201);
     }
 
-    /**
-     * Menampilkan detail Program.
-     */
     public function show(Request $request, string $id)
     {
-        $program = Program::with('bidangs')
-            ->find($id);
+        $program = Program::with([
+            'urusan',
+            'indikator',
+        ])->find($id);
 
         if (!$program) {
             return response()->json([
@@ -208,19 +204,10 @@ class ProgramController extends Controller
             ], 404);
         }
 
-        if ($request->user()->role === 'admin_bidang') {
-            $memilikiAkses = $program->bidangs()
-                ->where(
-                    'bidangs.id',
-                    $request->user()->bidang_id
-                )
-                ->exists();
-
-            if (!$memilikiAkses) {
-                return response()->json([
-                    'message' => 'Kamu tidak memiliki akses ke data program ini.',
-                ], 403);
-            }
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses Master Data Program.',
+            ], 403);
         }
 
         return response()->json([
@@ -229,18 +216,6 @@ class ProgramController extends Controller
         ]);
     }
 
-    /**
-     * Memperbarui Program.
-     * Hanya Super Admin yang dapat memperbarui.
-     *
-     * Jika id_bidang dikirim, seluruh relasi Bidang
-     * akan disesuaikan dengan daftar yang dikirim.
-     *
-     * Jika id_bidang tidak dikirim, relasi lama dipertahankan.
-     *
-     * Jika id_urusan tidak dikirim, Urusan lama dipertahankan.
-     * Jika id_urusan dikirim null, relasi Urusan dihapus.
-     */
     public function update(Request $request, string $id)
     {
         if ($request->user()->role !== 'super_admin') {
@@ -249,7 +224,10 @@ class ProgramController extends Controller
             ], 403);
         }
 
-        $program = Program::with('bidangs')->find($id);
+        $program = Program::with([
+            'urusan',
+            'indikator',
+        ])->find($id);
 
         if (!$program) {
             return response()->json([
@@ -257,56 +235,11 @@ class ProgramController extends Controller
             ], 404);
         }
 
-        $validated = $request->validate([
-            'id_urusan' => [
-                'sometimes',
-                'nullable',
-                'uuid',
-                'exists:urusans,id_urusan',
-            ],
-
-            'id_bidang' => [
-                'sometimes',
-                'required',
-                'array',
-                'min:1',
-            ],
-
-            'id_bidang.*' => [
-                'required',
-                'integer',
-                'distinct',
-                'exists:bidangs,id',
-            ],
-
-            'kode_program' => [
-                'sometimes',
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'nama_program' => [
-                'sometimes',
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'deskripsi' => [
-                'sometimes',
-                'nullable',
-                'string',
-            ],
-
-            'status' => [
-                'prohibited',
-            ],
-
-            'tahun' => [
-                'prohibited',
-            ],
-        ], $this->pesanValidasi(), $this->namaAtribut());
+        $validated = $request->validate(
+            $this->aturanValidasi(true),
+            $this->pesanValidasi(),
+            $this->namaAtribut()
+        );
 
         $kodeProgram = $validated['kode_program']
             ?? $program->kode_program;
@@ -321,25 +254,34 @@ class ProgramController extends Controller
             $validated,
             $request
         ) {
-            $program->load('bidangs');
+            $program->load([
+                'urusan',
+                'indikator',
+            ]);
 
-            // Simpan kondisi data sebelum perubahan.
             $dataSebelum = $program->toArray();
+            $dataIndikator = $validated['indikator'] ?? null;
 
-            $idBidang = $validated['id_bidang'] ?? null;
+            unset($validated['indikator']);
 
-            unset($validated['id_bidang']);
-
-            // Perbarui atribut utama Program, termasuk id_urusan.
             $program->update($validated);
 
-            // Perbarui relasi hanya jika id_bidang dikirim.
-            if ($idBidang !== null) {
-                $program->bidangs()->sync($idBidang);
+            if ($dataIndikator !== null) {
+                $indikator = $program->indikator;
+
+                if ($indikator) {
+                    $indikator->update($dataIndikator);
+                } else {
+                    $program->indikator()->create($dataIndikator);
+                }
             }
 
             $program->refresh();
-            $program->load('bidangs');
+
+            $program->load([
+                'urusan',
+                'indikator',
+            ]);
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -348,24 +290,18 @@ class ProgramController extends Controller
                 'id_data' => $program->id_program,
                 'data_sebelum' => $dataSebelum,
                 'data_sesudah' => $program->toArray(),
-                'keterangan' => 'Memperbarui data Program, relasi Urusan, dan/atau relasi Bidang.',
+                'keterangan' => 'Memperbarui Program dan/atau Indikator.',
             ]);
 
             return $program;
         });
 
         return response()->json([
-            'message' => 'Program berhasil diperbarui.',
+            'message' => 'Program beserta data terkait berhasil diperbarui.',
             'data' => $program,
         ]);
     }
 
-    /**
-     * Master Data Program tidak dapat dihapus.
-     *
-     * Data tetap dipertahankan agar tersedia untuk
-     * penggunaan Target Kinerja lintas tahun.
-     */
     public function destroy(Request $request, string $id)
     {
         if ($request->user()->role !== 'super_admin') {

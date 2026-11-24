@@ -14,7 +14,11 @@ class Bidang extends Model
 
     public function users(): HasMany
     {
-        return $this->hasMany(User::class);
+        return $this->hasMany(
+            User::class,
+            'bidang_id',
+            'id'
+        );
     }
 
     public function programs(): BelongsToMany
@@ -27,5 +31,17 @@ class Bidang extends Model
             'id',
             'id_program'
         )->withTimestamps();
+    }
+
+    /**
+     * Relasi ke Target Kinerja yang menjadi tanggung jawab Bidang.
+     */
+    public function targetKinerja(): HasMany
+    {
+        return $this->hasMany(
+            TargetKinerja::class,
+            'bidang_id',
+            'id'
+        );
     }
 }

@@ -17,6 +17,7 @@ class KegiatanController extends Controller
             'uuid' => ':attribute harus berupa UUID yang valid.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'string' => ':attribute harus berupa teks.',
+            'array' => ':attribute harus berupa daftar.',
             'max' => ':attribute maksimal :max karakter.',
             'prohibited' => ':attribute tidak boleh dikirim karena tidak digunakan pada fitur ini.',
         ];
@@ -29,61 +30,96 @@ class KegiatanController extends Controller
             'kode_kegiatan' => 'Kode Kegiatan',
             'nama_kegiatan' => 'Nama Kegiatan',
             'deskripsi' => 'Deskripsi',
+            'indikator.nama_indikator' => 'Nama Indikator Kegiatan',
+            'indikator.deskripsi' => 'Deskripsi Indikator',
+            'indikator.output' => 'Output Indikator',
+            'indikator.penanggung_jawab' => 'Penanggung Jawab Indikator',
             'status' => 'Status',
         ];
     }
 
-    /**
-     * Memeriksa akses Kegiatan berdasarkan relasi
-     * Program dengan Bidang melalui tabel pivot.
-     */
-    private function memilikiAkses(
-        Kegiatan $kegiatan,
-        Request $request
-    ): bool {
-        $user = $request->user();
+    private function relasiKegiatan(): array
+    {
+        return [
+            'program.urusan',
+            'program.indikator',
+            'indikator',
+        ];
+    }
 
-        if (!$user) {
-            return false;
-        }
+    private function aturanValidasi(bool $update = false): array
+    {
+        $awalan = $update ? 'sometimes' : 'required';
 
-        if ($user->role === 'super_admin') {
-            return true;
-        }
+        return [
+            'id_program' => [
+                $awalan,
+                'uuid',
+                'exists:programs,id_program',
+            ],
 
-        if ($user->role === 'admin_bidang') {
-            if (!$user->bidang_id) {
-                return false;
-            }
+            'kode_kegiatan' => [
+                $awalan,
+                'string',
+                'max:255',
+            ],
 
-            return $kegiatan->program()
-                ->whereHas('bidangs', function ($q) use ($user) {
-                    $q->where('bidangs.id', $user->bidang_id);
-                })
-                ->exists();
-        }
+            'nama_kegiatan' => [
+                $awalan,
+                'string',
+                'max:255',
+            ],
 
-        return false;
+            'deskripsi' => [
+                'nullable',
+                'string',
+            ],
+
+            'indikator' => [
+                $awalan,
+                'array',
+            ],
+
+            'indikator.nama_indikator' => [
+                $awalan,
+                'required',
+                'string',
+                'max:255',
+            ],
+
+            'indikator.deskripsi' => [
+                'nullable',
+                'string',
+            ],
+
+            'indikator.output' => [
+                'nullable',
+                'string',
+            ],
+
+            'indikator.penanggung_jawab' => [
+                'nullable',
+                'string',
+                'max:255',
+            ],
+
+            'status' => ['prohibited'],
+        ];
     }
 
     /**
-     * Menampilkan daftar Kegiatan.
-     * Admin Bidang hanya dapat melihat Kegiatan
-     * dari Program yang terhubung dengan bidangnya.
+     * Menampilkan daftar kegiatan.
+     * Hanya Super Admin yang dapat mengakses Master Data.
      */
     public function index(Request $request)
     {
-        $query = Kegiatan::with('program.bidangs');
-
-        $user = $request->user();
-
-        if ($user->role === 'admin_bidang') {
-            $query->whereHas('program.bidangs', function ($q) use ($user) {
-                $q->where('bidangs.id', $user->bidang_id);
-            });
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses fitur ini.',
+            ], 403);
         }
 
-        $data = $query
+        $data = Kegiatan::with($this->relasiKegiatan())
             ->orderBy('kode_kegiatan')
             ->get();
 
@@ -94,10 +130,7 @@ class KegiatanController extends Controller
     }
 
     /**
-     * Menambahkan Kegiatan.
-     * Hanya Super Admin yang dapat menambahkan.
-     *
-     * Kegiatan tidak menggunakan status Aktif/Nonaktif.
+     * Menambahkan kegiatan beserta indikator.
      */
     public function store(Request $request)
     {
@@ -107,34 +140,11 @@ class KegiatanController extends Controller
             ], 403);
         }
 
-        $validated = $request->validate([
-            'id_program' => [
-                'required',
-                'uuid',
-                'exists:programs,id_program',
-            ],
-
-            'kode_kegiatan' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'nama_kegiatan' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'deskripsi' => [
-                'nullable',
-                'string',
-            ],
-
-            'status' => [
-                'prohibited',
-            ],
-        ], $this->pesanValidasi(), $this->namaAtribut());
+        $validated = $request->validate(
+            $this->aturanValidasi(),
+            $this->pesanValidasi(),
+            $this->namaAtribut()
+        );
 
         $sudahAda = Kegiatan::where(
             'id_program',
@@ -150,8 +160,19 @@ class KegiatanController extends Controller
             ], 422);
         }
 
-        $kegiatan = DB::transaction(function () use ($validated, $request) {
+        $kegiatan = DB::transaction(function () use (
+            $validated,
+            $request
+        ) {
+            $dataIndikator = $validated['indikator'];
+
+            unset($validated['indikator']);
+
             $kegiatan = Kegiatan::create($validated);
+
+            $kegiatan->indikator()->create($dataIndikator);
+
+            $kegiatan->load($this->relasiKegiatan());
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -161,36 +182,37 @@ class KegiatanController extends Controller
                 'data_sebelum' => null,
                 'data_sesudah' => $kegiatan->toArray(),
                 'waktu_aktivitas' => now(),
-                'keterangan' => 'Menambahkan data Kegiatan Master Data.',
+                'keterangan' => 'Menambahkan Kegiatan beserta Indikator.',
             ]);
 
             return $kegiatan;
         });
 
         return response()->json([
-            'message' => 'Kegiatan berhasil ditambahkan.',
-            'data' => $kegiatan->load('program.bidangs'),
+            'message' => 'Kegiatan beserta Indikator berhasil ditambahkan.',
+            'data' => $kegiatan,
         ], 201);
     }
 
     /**
-     * Menampilkan detail Kegiatan.
+     * Menampilkan detail kegiatan.
+     * Hanya Super Admin yang dapat mengakses Master Data.
      */
     public function show(Request $request, string $id)
     {
-        $kegiatan = Kegiatan::with('program.bidangs')
+        if ($request->user()->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk mengakses fitur ini.',
+            ], 403);
+        }
+
+        $kegiatan = Kegiatan::with($this->relasiKegiatan())
             ->find($id);
 
         if (!$kegiatan) {
             return response()->json([
                 'message' => 'Data kegiatan tidak ditemukan.',
             ], 404);
-        }
-
-        if (!$this->memilikiAkses($kegiatan, $request)) {
-            return response()->json([
-                'message' => 'Kamu tidak memiliki akses ke data kegiatan ini.',
-            ], 403);
         }
 
         return response()->json([
@@ -200,8 +222,7 @@ class KegiatanController extends Controller
     }
 
     /**
-     * Memperbarui Kegiatan.
-     * Hanya Super Admin yang dapat memperbarui.
+     * Memperbarui kegiatan dan/atau indikatornya.
      */
     public function update(Request $request, string $id)
     {
@@ -211,7 +232,7 @@ class KegiatanController extends Controller
             ], 403);
         }
 
-        $kegiatan = Kegiatan::find($id);
+        $kegiatan = Kegiatan::with('indikator')->find($id);
 
         if (!$kegiatan) {
             return response()->json([
@@ -219,38 +240,11 @@ class KegiatanController extends Controller
             ], 404);
         }
 
-        $validated = $request->validate([
-            'id_program' => [
-                'sometimes',
-                'required',
-                'uuid',
-                'exists:programs,id_program',
-            ],
-
-            'kode_kegiatan' => [
-                'sometimes',
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'nama_kegiatan' => [
-                'sometimes',
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'deskripsi' => [
-                'sometimes',
-                'nullable',
-                'string',
-            ],
-
-            'status' => [
-                'prohibited',
-            ],
-        ], $this->pesanValidasi(), $this->namaAtribut());
+        $validated = $request->validate(
+            $this->aturanValidasi(true),
+            $this->pesanValidasi(),
+            $this->namaAtribut()
+        );
 
         $idProgram = $validated['id_program']
             ?? $kegiatan->id_program;
@@ -276,14 +270,31 @@ class KegiatanController extends Controller
             ], 422);
         }
 
-        DB::transaction(function () use (
+        $kegiatan = DB::transaction(function () use (
             $kegiatan,
             $validated,
             $request
         ) {
-            $sebelum = $kegiatan->getOriginal();
+            $kegiatan->load($this->relasiKegiatan());
+
+            $sebelum = $kegiatan->toArray();
+
+            $dataIndikator = $validated['indikator'] ?? null;
+
+            unset($validated['indikator']);
 
             $kegiatan->update($validated);
+
+            if ($dataIndikator !== null) {
+                if ($kegiatan->indikator) {
+                    $kegiatan->indikator->update($dataIndikator);
+                } else {
+                    $kegiatan->indikator()->create($dataIndikator);
+                }
+            }
+
+            $kegiatan->refresh();
+            $kegiatan->load($this->relasiKegiatan());
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -291,23 +302,22 @@ class KegiatanController extends Controller
                 'nama_tabel' => 'kegiatans',
                 'id_data' => $kegiatan->id_kegiatan,
                 'data_sebelum' => $sebelum,
-                'data_sesudah' => $kegiatan->fresh()->toArray(),
+                'data_sesudah' => $kegiatan->toArray(),
                 'waktu_aktivitas' => now(),
-                'keterangan' => 'Memperbarui data Kegiatan.',
+                'keterangan' => 'Memperbarui Kegiatan dan/atau Indikator.',
             ]);
+
+            return $kegiatan;
         });
 
         return response()->json([
-            'message' => 'Kegiatan berhasil diperbarui.',
-            'data' => $kegiatan->fresh()->load('program.bidangs'),
+            'message' => 'Kegiatan beserta data terkait berhasil diperbarui.',
+            'data' => $kegiatan,
         ]);
     }
 
     /**
-     * Master Data Kegiatan tidak dapat dihapus.
-     *
-     * Data tetap dipertahankan agar tersedia untuk
-     * penggunaan Target Kinerja lintas tahun.
+     * Master Data Kegiatan tidak dapat dihapus melalui API.
      */
     public function destroy(Request $request, string $id)
     {

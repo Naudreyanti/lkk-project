@@ -8,6 +8,7 @@ use App\Models\Satuan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Database\QueryException;
 
 class SatuanController extends Controller
 {
@@ -28,6 +29,17 @@ class SatuanController extends Controller
         ];
     }
 
+    /**
+     * Memastikan hanya Super Admin yang dapat mengelola Satuan.
+     */
+    private function hanyaSuperAdmin(Request $request): bool
+    {
+        return $request->user()?->role === 'super_admin';
+    }
+
+    /**
+     * Mencatat aktivitas ke Audit Log.
+     */
     private function catatAudit(
         string $aktivitas,
         string $idData,
@@ -49,6 +61,7 @@ class SatuanController extends Controller
 
     /**
      * Menampilkan seluruh Master Satuan.
+     * Super Admin dan Admin Bidang dapat melihat.
      */
     public function index()
     {
@@ -62,6 +75,7 @@ class SatuanController extends Controller
 
     /**
      * Menampilkan detail Satuan.
+     * Super Admin dan Admin Bidang dapat melihat.
      */
     public function show(Satuan $satuan)
     {
@@ -73,9 +87,16 @@ class SatuanController extends Controller
 
     /**
      * Menambahkan Satuan baru.
+     * Hanya Super Admin yang dapat menambahkan.
      */
     public function store(Request $request)
     {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk menambahkan Satuan.',
+            ], 403);
+        }
+
         $request->merge([
             'nama_satuan' => trim(
                 (string) $request->input('nama_satuan', '')
@@ -117,9 +138,16 @@ class SatuanController extends Controller
 
     /**
      * Mengubah nama Satuan.
+     * Hanya Super Admin yang dapat memperbarui.
      */
     public function update(Request $request, Satuan $satuan)
     {
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk memperbarui Satuan.',
+            ], 403);
+        }
+
         $request->merge([
             'nama_satuan' => trim(
                 (string) $request->input('nama_satuan', '')
@@ -175,36 +203,53 @@ class SatuanController extends Controller
     }
 
     /**
-     * Menghapus Satuan jika belum digunakan.
+     * Menghapus Satuan jika belum digunakan Target Kinerja.
+     * Hanya Super Admin yang dapat menghapus.
      */
-    public function destroy(Satuan $satuan)
+    public function destroy(Request $request, Satuan $satuan)
     {
-        $hasil = DB::transaction(function () use ($satuan) {
-            $satuan = Satuan::where(
-                'id_satuan',
-                $satuan->id_satuan
-            )
-                ->lockForUpdate()
-                ->firstOrFail();
+        if (!$this->hanyaSuperAdmin($request)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki izin untuk menghapus Satuan.',
+            ], 403);
+        }
 
-            if ($satuan->targetKinerjas()->exists()) {
-                return false;
+        try {
+            $hasil = DB::transaction(function () use ($satuan) {
+                $satuan = Satuan::where(
+                    'id_satuan',
+                    $satuan->id_satuan
+                )
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($satuan->targetKinerjas()->exists()) {
+                    return false;
+                }
+
+                $dataSebelum = $satuan->toArray();
+
+                $this->catatAudit(
+                    'DELETE',
+                    $satuan->id_satuan,
+                    $dataSebelum,
+                    null,
+                    'Menghapus Master Satuan ' . $satuan->nama_satuan
+                );
+
+                $satuan->delete();
+
+                return true;
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23000') {
+                return response()->json([
+                    'message' => 'Satuan tidak dapat dihapus karena sudah digunakan oleh Target Kinerja.',
+                ], 422);
             }
 
-            $dataSebelum = $satuan->toArray();
-
-            $this->catatAudit(
-                'DELETE',
-                $satuan->id_satuan,
-                $dataSebelum,
-                null,
-                'Menghapus Master Satuan ' . $satuan->nama_satuan
-            );
-
-            $satuan->delete();
-
-            return true;
-        });
+            throw $e;
+        }
 
         if (!$hasil) {
             return response()->json([
