@@ -27,6 +27,7 @@ class TargetKinerja extends Model
         'kode_rekening',
         'target_volume',
         'target_anggaran',
+        'realisasi_anggaran',
         'status',
     ];
 
@@ -37,12 +38,10 @@ class TargetKinerja extends Model
             'tahun' => 'integer',
             'target_volume' => 'decimal:2',
             'target_anggaran' => 'decimal:2',
+            'realisasi_anggaran' => 'decimal:2',
         ];
     }
 
-    /**
-     * Relasi ke Indikator.
-     */
     public function indikator(): BelongsTo
     {
         return $this->belongsTo(
@@ -52,9 +51,6 @@ class TargetKinerja extends Model
         );
     }
 
-    /**
-     * Relasi ke Master Satuan.
-     */
     public function satuan(): BelongsTo
     {
         return $this->belongsTo(
@@ -64,9 +60,6 @@ class TargetKinerja extends Model
         );
     }
 
-    /**
-     * Relasi ke Bidang penanggung jawab.
-     */
     public function bidang(): BelongsTo
     {
         return $this->belongsTo(
@@ -76,10 +69,6 @@ class TargetKinerja extends Model
         );
     }
 
-    /**
-     * Satu Target Kinerja dapat memiliki banyak Realisasi
-     * untuk periode yang berbeda.
-     */
     public function realisasi(): HasMany
     {
         return $this->hasMany(

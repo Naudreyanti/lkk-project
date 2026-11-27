@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Route;
+
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\BidangController;
@@ -10,225 +12,133 @@ use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\KegiatanController;
 use App\Http\Controllers\Api\SubKegiatanController;
 use App\Http\Controllers\Api\IndikatorController;
-use App\Http\Controllers\Api\PeriodeController;
+use App\Http\Controllers\Api\SatuanController;
 use App\Http\Controllers\Api\TargetKinerjaController;
 use App\Http\Controllers\Api\RealisasiController;
-use App\Http\Controllers\Api\SatuanController;
+use App\Http\Controllers\Api\PeriodeController;
+use App\Http\Controllers\Api\RealisasiTargetBulananController;
+use App\Http\Controllers\Api\RealisasiAnggaranController;
+use App\Http\Controllers\Api\CapaianAnggaranController;
+use App\Http\Controllers\Api\CapaianOutcomeController;
+use App\Http\Controllers\Api\RealisasiKoefisienController;
+use App\Http\Controllers\Api\RataRataCapaianController;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
+// AUTH
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/ganti-password', [AuthController::class, 'gantiPassword'])
+    ->middleware('auth:sanctum');
 
-// AUTENTIKASI
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
-Route::post('/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1');
-
+// AUTHENTICATED
 Route::middleware('auth:sanctum')->group(function () {
 
-    // LOGOUT
-
     Route::post('/logout', [AuthController::class, 'logout']);
-
-    // SELURUH ENDPOINT YANG MEMERLUKAN AKUN AKTIF
-
-    Route::middleware('akun.aktif')->group(function () {
-
-        // INFORMASI PENGGUNA
-
-        Route::get('/user', function (Request $request) {
-            return response()->json([
-                'user' => $request->user()->load('bidang'),
-            ]);
-        });
-
-        // GANTI PASSWORD
-
-        Route::post('/ganti-password', [AuthController::class, 'gantiPassword']);
-
-        // SELURUH FITUR LKK
-
-        Route::middleware('wajib.ganti.password')->group(function () {
-
-            // PERIODE
-
-            Route::get('/periode', [PeriodeController::class, 'index']);
-            Route::get('/periode/{id}', [PeriodeController::class, 'show']);
-
-            // MASTER DATA DAN MASTER SATUAN
-            // HANYA DAPAT DIAKSES SUPER ADMIN
-
-            Route::middleware('role:super_admin')->group(function () {
-
-                // URUSAN
-
-                Route::get('/urusan', [UrusanController::class, 'index']);
-                Route::get('/urusan/{urusan}', [UrusanController::class, 'show']);
-
-                // PROGRAM
-
-                Route::get('/program', [ProgramController::class, 'index']);
-                Route::get('/program/{program}', [ProgramController::class, 'show']);
-
-                // KEGIATAN
-
-                Route::get('/kegiatan', [KegiatanController::class, 'index']);
-                Route::get('/kegiatan/{kegiatan}', [KegiatanController::class, 'show']);
-
-                // SUB KEGIATAN
-
-                Route::get('/sub-kegiatan', [SubKegiatanController::class, 'index']);
-                Route::get('/sub-kegiatan/{sub_kegiatan}', [SubKegiatanController::class, 'show']);
-
-                // INDIKATOR
-
-                Route::get('/indikator', [IndikatorController::class, 'index']);
-                Route::get('/indikator/{indikator}', [IndikatorController::class, 'show']);
-
-                // MASTER SATUAN
-
-                Route::get('/satuan', [SatuanController::class, 'index']);
-                Route::get('/satuan/{satuan}', [SatuanController::class, 'show']);
-            });
-
-            // PENGELOLAAN KHUSUS SUPER ADMIN
-
-            Route::middleware('role:super_admin')
-                ->prefix('super-admin')
-                ->group(function () {
-
-                    // BIDANG
-
-                    Route::apiResource('bidang', BidangController::class);
-
-                    // AUDIT LOG
-
-                    Route::get('/audit-logs', [AuditLogController::class, 'index']);
-
-                    // PENGELOLAAN AKUN SUPER ADMIN
-
-                    Route::apiResource('super-admins', SuperAdminController::class)
-                        ->only(['index', 'store', 'show', 'update']);
-
-                    Route::post(
-                        '/super-admins/{id}/nonaktifkan',
-                        [SuperAdminController::class, 'nonaktifkan']
-                    );
-
-                    Route::post(
-                        '/super-admins/{id}/aktifkan',
-                        [SuperAdminController::class, 'aktifkan']
-                    );
-
-                    // ADMIN BIDANG
-
-                    Route::apiResource('admin-bidang', AdminBidangController::class)
-                        ->only(['index', 'store', 'show', 'update']);
-
-                    // RESET PASSWORD ADMIN BIDANG
-
-                    Route::post(
-                        '/admin-bidang/{id}/reset-password',
-                        [AdminBidangController::class, 'resetPassword']
-                    );
-
-                    // NONAKTIFKAN ADMIN BIDANG
-
-                    Route::post(
-                        '/admin-bidang/{id}/nonaktifkan',
-                        [AdminBidangController::class, 'nonaktifkan']
-                    );
-
-                    // AKTIFKAN KEMBALI ADMIN BIDANG
-
-                    Route::post(
-                        '/admin-bidang/{id}/aktifkan',
-                        [AdminBidangController::class, 'aktifkan']
-                    );
-
-                    // MASTER URUSAN
-
-                    Route::apiResource('urusan', UrusanController::class);
-
-                    // PROGRAM
-
-                    Route::post('/program', [ProgramController::class, 'store']);
-                    Route::put('/program/{program}', [ProgramController::class, 'update']);
-                    Route::patch('/program/{program}', [ProgramController::class, 'update']);
-                    Route::delete('/program/{program}', [ProgramController::class, 'destroy']);
-
-                    // KEGIATAN
-
-                    Route::post('/kegiatan', [KegiatanController::class, 'store']);
-                    Route::put('/kegiatan/{kegiatan}', [KegiatanController::class, 'update']);
-                    Route::patch('/kegiatan/{kegiatan}', [KegiatanController::class, 'update']);
-                    Route::delete('/kegiatan/{kegiatan}', [KegiatanController::class, 'destroy']);
-
-                    // SUB KEGIATAN
-
-                    Route::post('/sub-kegiatan', [SubKegiatanController::class, 'store']);
-                    Route::put('/sub-kegiatan/{sub_kegiatan}', [SubKegiatanController::class, 'update']);
-                    Route::patch('/sub-kegiatan/{sub_kegiatan}', [SubKegiatanController::class, 'update']);
-                    Route::delete('/sub-kegiatan/{sub_kegiatan}', [SubKegiatanController::class, 'destroy']);
-
-                    // INDIKATOR
-
-                    Route::post('/indikator', [IndikatorController::class, 'store']);
-                    Route::put('/indikator/{indikator}', [IndikatorController::class, 'update']);
-                    Route::patch('/indikator/{indikator}', [IndikatorController::class, 'update']);
-                    Route::delete('/indikator/{indikator}', [IndikatorController::class, 'destroy']);
-
-                    // PERIODE
-
-                    Route::post('/periode', [PeriodeController::class, 'store']);
-                    Route::put('/periode/{id}', [PeriodeController::class, 'update']);
-                    Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
-
-                    // MASTER SATUAN
-
-                    Route::post('/satuan', [SatuanController::class, 'store']);
-                    Route::put('/satuan/{satuan}', [SatuanController::class, 'update']);
-                    Route::patch('/satuan/{satuan}', [SatuanController::class, 'update']);
-                    Route::delete('/satuan/{satuan}', [SatuanController::class, 'destroy']);
-                });
-
-            // ADMIN BIDANG
-
-            Route::middleware('role:admin_bidang')
-                ->prefix('admin-bidang')
-                ->group(function () {
-
-                    Route::post('/realisasi', [RealisasiController::class, 'store']);
-                    Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
-                });
-
-            // TARGET KINERJA
-
-            Route::middleware('role:super_admin,admin_bidang')->group(function () {
-
-                Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
-                Route::get('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'show']);
-            });
-
-            // PENGELOLAAN TARGET KINERJA KHUSUS SUPER ADMIN
-
-            Route::middleware('role:super_admin')->group(function () {
-
-                Route::post('/target-kinerja', [TargetKinerjaController::class, 'store']);
-
-                Route::put('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'update']);
-
-                Route::patch('/target-kinerja/{target_kinerja}/status', [TargetKinerjaController::class, 'ubahStatus']);
-
-                Route::delete('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'destroy']);
-            });
-
-            // REALISASI
-
-            Route::middleware('role:super_admin,admin_bidang')->group(function () {
-
-                Route::get('/realisasi', [RealisasiController::class, 'index']);
-                Route::get('/realisasi/{realisasi}', [RealisasiController::class, 'show']);
-            });
-        });
+    Route::get('/me', [AuthController::class, 'me']);
+
+    // MASTER DATA
+    Route::get('/bidang', [BidangController::class, 'index']);
+
+    Route::get('/urusan', [UrusanController::class, 'index']);
+    Route::get('/program', [ProgramController::class, 'index']);
+    Route::get('/kegiatan', [KegiatanController::class, 'index']);
+    Route::get('/sub-kegiatan', [SubKegiatanController::class, 'index']);
+    Route::get('/indikator', [IndikatorController::class, 'index']);
+    Route::get('/satuan', [SatuanController::class, 'index']);
+
+    // SUPER ADMIN
+    Route::middleware('role:super_admin')->prefix('super-admin')->group(function () {
+
+        // ADMIN BIDANG
+        Route::get('/admin-bidang', [AdminBidangController::class, 'index']);
+        Route::post('/admin-bidang', [AdminBidangController::class, 'store']);
+        Route::put('/admin-bidang/{id}', [AdminBidangController::class, 'update']);
+        Route::delete('/admin-bidang/{id}', [AdminBidangController::class, 'destroy']);
+
+        // MASTER DATA
+        Route::post('/urusan', [UrusanController::class, 'store']);
+        Route::put('/urusan/{id}', [UrusanController::class, 'update']);
+        Route::delete('/urusan/{id}', [UrusanController::class, 'destroy']);
+
+        Route::post('/program', [ProgramController::class, 'store']);
+        Route::put('/program/{id}', [ProgramController::class, 'update']);
+        Route::delete('/program/{id}', [ProgramController::class, 'destroy']);
+
+        Route::post('/kegiatan', [KegiatanController::class, 'store']);
+        Route::put('/kegiatan/{id}', [KegiatanController::class, 'update']);
+        Route::delete('/kegiatan/{id}', [KegiatanController::class, 'destroy']);
+
+        Route::post('/sub-kegiatan', [SubKegiatanController::class, 'store']);
+        Route::put('/sub-kegiatan/{id}', [SubKegiatanController::class, 'update']);
+        Route::delete('/sub-kegiatan/{id}', [SubKegiatanController::class, 'destroy']);
+
+        Route::post('/indikator', [IndikatorController::class, 'store']);
+        Route::put('/indikator/{id}', [IndikatorController::class, 'update']);
+        Route::delete('/indikator/{id}', [IndikatorController::class, 'destroy']);
+
+        Route::post('/satuan', [SatuanController::class, 'store']);
+        Route::put('/satuan/{id}', [SatuanController::class, 'update']);
+        Route::delete('/satuan/{id}', [SatuanController::class, 'destroy']);
+
+        // TARGET KINERJA
+        Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
+        Route::get('/target-kinerja/{id}', [TargetKinerjaController::class, 'show']);
+        Route::post('/target-kinerja', [TargetKinerjaController::class, 'store']);
+        Route::put('/target-kinerja/{id}', [TargetKinerjaController::class, 'update']);
+        Route::patch('/target-kinerja/{id}/status', [TargetKinerjaController::class, 'updateStatus']);
+
+        // REALISASI ANGGARAN
+        Route::get('/realisasi-anggaran', [RealisasiAnggaranController::class, 'index']);
+        Route::get('/realisasi-anggaran/kegiatan', [RealisasiAnggaranController::class, 'kegiatan']);
+        Route::get('/realisasi-anggaran/program', [RealisasiAnggaranController::class, 'program']);
+        Route::get('/realisasi-anggaran/urusan', [RealisasiAnggaranController::class, 'urusan']);
+        Route::get('/realisasi-anggaran/total', [RealisasiAnggaranController::class, 'total']);
+        Route::put('/realisasi-anggaran/{id_target_kinerja}', [RealisasiAnggaranController::class, 'update']);
+
+        // CAPAIAN KINERJA ANGGARAN/KEUANGAN
+        Route::get('/capaian-anggaran', [CapaianAnggaranController::class, 'index']);
+        Route::get('/capaian-anggaran/kegiatan', [CapaianAnggaranController::class, 'kegiatan']);
+        Route::get('/capaian-anggaran/program', [CapaianAnggaranController::class, 'program']);
+        Route::get('/capaian-anggaran/urusan', [CapaianAnggaranController::class, 'urusan']);
+        Route::get('/capaian-anggaran/total', [CapaianAnggaranController::class, 'total']);
+
+        // CAPAIAN KINERJA OUTCOME/OUTPUT
+        Route::get('/capaian-outcome', [CapaianOutcomeController::class, 'index']);
+        Route::get('/capaian-outcome/kegiatan', [CapaianOutcomeController::class, 'kegiatan']);
+        Route::get('/capaian-outcome/program', [CapaianOutcomeController::class, 'program']);
+        Route::get('/capaian-outcome/urusan', [CapaianOutcomeController::class, 'urusan']);
+        Route::get('/capaian-outcome/total', [CapaianOutcomeController::class, 'total']);
+
+        // REALISASI KOEFISIEN/VOLUME
+        Route::get('/realisasi-koefisien', [RealisasiKoefisienController::class, 'index']);
+        Route::get('/realisasi-koefisien/kegiatan', [RealisasiKoefisienController::class, 'kegiatan']);
+        Route::get('/realisasi-koefisien/program', [RealisasiKoefisienController::class, 'program']);
+        Route::get('/realisasi-koefisien/total', [RealisasiKoefisienController::class, 'total']);
+
+        // RATA-RATA CAPAIAN KINERJA
+        Route::get('/rata-rata-capaian', [RataRataCapaianController::class, 'index']);
     });
+
+    // ADMIN BIDANG
+    Route::middleware('role:admin_bidang')->prefix('admin-bidang')->group(function () {
+
+        // TARGET KINERJA
+        Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
+        Route::get('/target-kinerja/{id}', [TargetKinerjaController::class, 'show']);
+
+        // REALISASI KINERJA
+        Route::get('/realisasi', [RealisasiController::class, 'index']);
+        Route::post('/realisasi', [RealisasiController::class, 'store']);
+        Route::put('/realisasi/{id}', [RealisasiController::class, 'update']);
+
+        // REALISASI TARGET BULANAN
+        Route::get('/realisasi-target-bulanan', [RealisasiTargetBulananController::class, 'index']);
+
+        // PERIODE
+        Route::get('/periode', [PeriodeController::class, 'index']);
+    });
+
+    // AUDIT LOG
+    Route::get('/audit-log', [AuditLogController::class, 'index']);
 });
