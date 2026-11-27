@@ -5,9 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Program;
+use App\Models\Urusan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class ProgramController extends Controller
 {
@@ -23,7 +24,7 @@ class ProgramController extends Controller
             'max' => ':attribute maksimal :max karakter.',
             'min' => ':attribute minimal :min.',
             'uuid' => ':attribute harus berupa UUID yang valid.',
-            'prohibited' => ':attribute tidak boleh dikirim karena tidak digunakan pada fitur ini.',
+            'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis atau tidak digunakan pada fitur ini.',
         ];
     }
 
@@ -43,41 +44,20 @@ class ProgramController extends Controller
         ];
     }
 
-    private function pastikanKodeProgramUnik(
-        string $kodeProgram,
-        ?string $ignoreId = null
-    ): void {
-        $query = Program::where('kode_program', $kodeProgram);
-
-        if ($ignoreId !== null) {
-            $query->where('id_program', '!=', $ignoreId);
-        }
-
-        if ($query->exists()) {
-            throw ValidationException::withMessages([
-                'kode_program' => [
-                    'Kode Program sudah digunakan. Setiap Program harus memiliki Kode Program yang unik.',
-                ],
-            ]);
-        }
-    }
-
     private function aturanValidasi(bool $update = false): array
     {
         $awalan = $update ? 'sometimes' : 'required';
 
         return [
-            'id_urusan' => [
-                $awalan,
-                'uuid',
-                'exists:urusans,id_urusan',
-            ],
+            'id_urusan' => $update
+                ? ['prohibited']
+                : [
+                    'required',
+                    'uuid',
+                    'exists:urusans,id_urusan',
+                ],
 
-            'kode_program' => [
-                $awalan,
-                'string',
-                'max:255',
-            ],
+            'kode_program' => ['prohibited'],
 
             'nama_program' => [
                 $awalan,
@@ -124,6 +104,50 @@ class ProgramController extends Controller
         ];
     }
 
+    private function buatKodeProgram(string $idUrusan): string
+    {
+        // Mengunci data Urusan agar pembuatan Program
+        // pada Urusan yang sama tidak menghasilkan kode duplikat.
+        $urusan = Urusan::where('id_urusan', $idUrusan)
+            ->lockForUpdate()
+            ->first();
+
+        if (!$urusan) {
+            throw new RuntimeException(
+                'Urusan yang dipilih tidak ditemukan.'
+            );
+        }
+
+        $prefix = $urusan->kode_urusan . '.';
+
+        $kodeProgramTerakhir = Program::where('id_urusan', $idUrusan)
+            ->pluck('kode_program');
+
+        $nomorTerbesar = 0;
+
+        foreach ($kodeProgramTerakhir as $kode) {
+            if (str_starts_with($kode, $prefix)) {
+                $suffix = substr($kode, strlen($prefix));
+
+                if (ctype_digit($suffix)) {
+                    $nomorTerbesar = max(
+                        $nomorTerbesar,
+                        (int) $suffix
+                    );
+                }
+            }
+        }
+
+        $nomorBerikutnya = $nomorTerbesar + 1;
+
+        return $prefix . str_pad(
+            (string) $nomorBerikutnya,
+            2,
+            '0',
+            STR_PAD_LEFT
+        );
+    }
+
     public function index(Request $request)
     {
         $query = Program::with([
@@ -151,17 +175,19 @@ class ProgramController extends Controller
             $this->namaAtribut()
         );
 
-        $this->pastikanKodeProgramUnik(
-            $validated['kode_program']
-        );
-
         $program = DB::transaction(function () use (
             $validated,
             $request
         ) {
             $dataIndikator = $validated['indikator'];
 
+            $kodeProgram = $this->buatKodeProgram(
+                $validated['id_urusan']
+            );
+
             unset($validated['indikator']);
+
+            $validated['kode_program'] = $kodeProgram;
 
             $program = Program::create($validated);
 
@@ -239,14 +265,6 @@ class ProgramController extends Controller
             $this->aturanValidasi(true),
             $this->pesanValidasi(),
             $this->namaAtribut()
-        );
-
-        $kodeProgram = $validated['kode_program']
-            ?? $program->kode_program;
-
-        $this->pastikanKodeProgramUnik(
-            $kodeProgram,
-            $program->id_program
         );
 
         $program = DB::transaction(function () use (

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Kegiatan;
 use App\Models\SubKegiatan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ class SubKegiatanController extends Controller
             'string' => ':attribute harus berupa teks.',
             'array' => ':attribute harus berupa daftar.',
             'max' => ':attribute maksimal :max karakter.',
-            'prohibited' => ':attribute tidak boleh dikirim karena tidak digunakan pada fitur ini.',
+            'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis oleh sistem.',
         ];
     }
 
@@ -52,16 +53,16 @@ class SubKegiatanController extends Controller
         $awalan = $update ? 'sometimes' : 'required';
 
         return [
-            'id_kegiatan' => [
-                $awalan,
-                'uuid',
-                'exists:kegiatans,id_kegiatan',
-            ],
+            'id_kegiatan' => $update
+                ? ['prohibited']
+                : [
+                    'required',
+                    'uuid',
+                    'exists:kegiatans,id_kegiatan',
+                ],
 
             'kode_sub_kegiatan' => [
-                $awalan,
-                'string',
-                'max:255',
+                'prohibited',
             ],
 
             'nama_sub_kegiatan' => [
@@ -106,6 +107,53 @@ class SubKegiatanController extends Controller
     }
 
     /**
+     * Membuat kode Sub Kegiatan secara otomatis.
+     * Format: Kode Kegiatan + . + nomor urut empat digit.
+     */
+    private function buatKodeSubKegiatan(string $idKegiatan): string
+    {
+        $kegiatan = Kegiatan::where(
+            'id_kegiatan',
+            $idKegiatan
+        )->lockForUpdate()->firstOrFail();
+
+        $prefix = $kegiatan->kode_kegiatan . '.';
+
+        $subKegiatan = SubKegiatan::where(
+            'id_kegiatan',
+            $idKegiatan
+        )->get(['kode_sub_kegiatan']);
+
+        $nomorTerbesar = 0;
+
+        foreach ($subKegiatan as $data) {
+            $kode = $data->kode_sub_kegiatan;
+
+            if (!str_starts_with($kode, $prefix)) {
+                continue;
+            }
+
+            $nomor = substr($kode, strlen($prefix));
+
+            if (preg_match('/^\d{4}$/', $nomor)) {
+                $nomorTerbesar = max(
+                    $nomorTerbesar,
+                    (int) $nomor
+                );
+            }
+        }
+
+        $nomorBerikutnya = $nomorTerbesar + 1;
+
+        return $prefix . str_pad(
+            (string) $nomorBerikutnya,
+            4,
+            '0',
+            STR_PAD_LEFT
+        );
+    }
+
+    /**
      * Menampilkan daftar Sub Kegiatan.
      * Hanya Super Admin yang dapat mengakses Master Data.
      */
@@ -144,20 +192,6 @@ class SubKegiatanController extends Controller
             $this->namaAtribut()
         );
 
-        $sudahAda = SubKegiatan::where(
-            'id_kegiatan',
-            $validated['id_kegiatan']
-        )->where(
-            'kode_sub_kegiatan',
-            $validated['kode_sub_kegiatan']
-        )->exists();
-
-        if ($sudahAda) {
-            return response()->json([
-                'message' => 'Kode sub kegiatan sudah digunakan dalam kegiatan tersebut.',
-            ], 422);
-        }
-
         $subKegiatan = DB::transaction(function () use (
             $validated,
             $request
@@ -165,6 +199,12 @@ class SubKegiatanController extends Controller
             $dataIndikator = $validated['indikator'];
 
             unset($validated['indikator']);
+
+            $kodeSubKegiatan = $this->buatKodeSubKegiatan(
+                $validated['id_kegiatan']
+            );
+
+            $validated['kode_sub_kegiatan'] = $kodeSubKegiatan;
 
             $subKegiatan = SubKegiatan::create($validated);
 
@@ -245,30 +285,6 @@ class SubKegiatanController extends Controller
             $this->namaAtribut()
         );
 
-        $idKegiatan = $validated['id_kegiatan']
-            ?? $subKegiatan->id_kegiatan;
-
-        $kodeSubKegiatan = $validated['kode_sub_kegiatan']
-            ?? $subKegiatan->kode_sub_kegiatan;
-
-        $sudahAda = SubKegiatan::where(
-            'id_kegiatan',
-            $idKegiatan
-        )->where(
-            'kode_sub_kegiatan',
-            $kodeSubKegiatan
-        )->where(
-            'id_sub_kegiatan',
-            '!=',
-            $id
-        )->exists();
-
-        if ($sudahAda) {
-            return response()->json([
-                'message' => 'Kode sub kegiatan sudah digunakan dalam kegiatan tersebut.',
-            ], 422);
-        }
-
         $subKegiatan = DB::transaction(function () use (
             $subKegiatan,
             $validated,
@@ -280,7 +296,11 @@ class SubKegiatanController extends Controller
 
             $dataIndikator = $validated['indikator'] ?? null;
 
-            unset($validated['indikator']);
+            unset(
+                $validated['indikator'],
+                $validated['id_kegiatan'],
+                $validated['kode_sub_kegiatan']
+            );
 
             $subKegiatan->update($validated);
 

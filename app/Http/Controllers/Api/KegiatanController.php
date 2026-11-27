@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Kegiatan;
+use App\Models\Program;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class KegiatanController extends Controller
 {
@@ -19,7 +21,7 @@ class KegiatanController extends Controller
             'string' => ':attribute harus berupa teks.',
             'array' => ':attribute harus berupa daftar.',
             'max' => ':attribute maksimal :max karakter.',
-            'prohibited' => ':attribute tidak boleh dikirim karena tidak digunakan pada fitur ini.',
+            'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis atau tidak digunakan pada fitur ini.',
         ];
     }
 
@@ -52,17 +54,15 @@ class KegiatanController extends Controller
         $awalan = $update ? 'sometimes' : 'required';
 
         return [
-            'id_program' => [
-                $awalan,
-                'uuid',
-                'exists:programs,id_program',
-            ],
+            'id_program' => $update
+                ? ['prohibited']
+                : [
+                    'required',
+                    'uuid',
+                    'exists:programs,id_program',
+                ],
 
-            'kode_kegiatan' => [
-                $awalan,
-                'string',
-                'max:255',
-            ],
+            'kode_kegiatan' => ['prohibited'],
 
             'nama_kegiatan' => [
                 $awalan,
@@ -107,6 +107,52 @@ class KegiatanController extends Controller
         ];
     }
 
+    private function buatKodeKegiatan(string $idProgram): string
+    {
+        // Mengunci Program agar pembuatan Kegiatan
+        // pada Program yang sama tidak menghasilkan kode duplikat.
+        $program = Program::where('id_program', $idProgram)
+            ->lockForUpdate()
+            ->first();
+
+        if (!$program) {
+            throw new RuntimeException(
+                'Program yang dipilih tidak ditemukan.'
+            );
+        }
+
+        $prefix = $program->kode_program . '.2.';
+
+        $kodeKegiatanTerakhir = Kegiatan::where(
+            'id_program',
+            $idProgram
+        )->pluck('kode_kegiatan');
+
+        $nomorTerbesar = 0;
+
+        foreach ($kodeKegiatanTerakhir as $kode) {
+            if (str_starts_with($kode, $prefix)) {
+                $suffix = substr($kode, strlen($prefix));
+
+                if (ctype_digit($suffix)) {
+                    $nomorTerbesar = max(
+                        $nomorTerbesar,
+                        (int) $suffix
+                    );
+                }
+            }
+        }
+
+        $nomorBerikutnya = $nomorTerbesar + 1;
+
+        return $prefix . str_pad(
+            (string) $nomorBerikutnya,
+            2,
+            '0',
+            STR_PAD_LEFT
+        );
+    }
+
     /**
      * Menampilkan daftar kegiatan.
      * Hanya Super Admin yang dapat mengakses Master Data.
@@ -146,27 +192,19 @@ class KegiatanController extends Controller
             $this->namaAtribut()
         );
 
-        $sudahAda = Kegiatan::where(
-            'id_program',
-            $validated['id_program']
-        )->where(
-            'kode_kegiatan',
-            $validated['kode_kegiatan']
-        )->exists();
-
-        if ($sudahAda) {
-            return response()->json([
-                'message' => 'Kode kegiatan sudah digunakan dalam program tersebut.',
-            ], 422);
-        }
-
         $kegiatan = DB::transaction(function () use (
             $validated,
             $request
         ) {
             $dataIndikator = $validated['indikator'];
 
+            $kodeKegiatan = $this->buatKodeKegiatan(
+                $validated['id_program']
+            );
+
             unset($validated['indikator']);
+
+            $validated['kode_kegiatan'] = $kodeKegiatan;
 
             $kegiatan = Kegiatan::create($validated);
 
@@ -245,30 +283,6 @@ class KegiatanController extends Controller
             $this->pesanValidasi(),
             $this->namaAtribut()
         );
-
-        $idProgram = $validated['id_program']
-            ?? $kegiatan->id_program;
-
-        $kodeKegiatan = $validated['kode_kegiatan']
-            ?? $kegiatan->kode_kegiatan;
-
-        $sudahAda = Kegiatan::where(
-            'id_program',
-            $idProgram
-        )->where(
-            'kode_kegiatan',
-            $kodeKegiatan
-        )->where(
-            'id_kegiatan',
-            '!=',
-            $id
-        )->exists();
-
-        if ($sudahAda) {
-            return response()->json([
-                'message' => 'Kode kegiatan sudah digunakan dalam program tersebut.',
-            ], 422);
-        }
 
         $kegiatan = DB::transaction(function () use (
             $kegiatan,
