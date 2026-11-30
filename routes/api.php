@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\CapaianAnggaranController;
 use App\Http\Controllers\Api\CapaianOutcomeController;
 use App\Http\Controllers\Api\RealisasiKoefisienController;
 use App\Http\Controllers\Api\RataRataCapaianController;
+use App\Http\Controllers\Api\LaporanLkkController;
 
 // AUTH
 Route::post('/login', [AuthController::class, 'login']);
@@ -54,6 +55,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/admin-bidang', [AdminBidangController::class, 'index']);
         Route::post('/admin-bidang', [AdminBidangController::class, 'store']);
         Route::put('/admin-bidang/{id}', [AdminBidangController::class, 'update']);
+        Route::post('/admin-bidang/{id}/reset-password', [AdminBidangController::class, 'resetPassword']);
         Route::delete('/admin-bidang/{id}', [AdminBidangController::class, 'destroy']);
 
         // MASTER DATA
@@ -83,10 +85,10 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // TARGET KINERJA
         Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
-        Route::get('/target-kinerja/{id}', [TargetKinerjaController::class, 'show']);
+        Route::get('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'show']);
         Route::post('/target-kinerja', [TargetKinerjaController::class, 'store']);
-        Route::put('/target-kinerja/{id}', [TargetKinerjaController::class, 'update']);
-        Route::patch('/target-kinerja/{id}/status', [TargetKinerjaController::class, 'updateStatus']);
+        Route::put('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'update']);
+        Route::patch('/target-kinerja/{target_kinerja}/status', [TargetKinerjaController::class, 'ubahStatus']);
 
         // REALISASI ANGGARAN
         Route::get('/realisasi-anggaran', [RealisasiAnggaranController::class, 'index']);
@@ -118,6 +120,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // RATA-RATA CAPAIAN KINERJA
         Route::get('/rata-rata-capaian', [RataRataCapaianController::class, 'index']);
+
+        // REKAPITULASI LAPORAN LKK
+        Route::get('/laporan-lkk', [LaporanLkkController::class, 'index']);
+        Route::get('/laporan-lkk/pdf', [LaporanLkkController::class, 'pdf']);
+        Route::get('/laporan-lkk/excel', [LaporanLkkController::class, 'excel']);
     });
 
     // ADMIN BIDANG
@@ -125,7 +132,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // TARGET KINERJA
         Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
-        Route::get('/target-kinerja/{id}', [TargetKinerjaController::class, 'show']);
+        Route::get('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'show']);
 
         // REALISASI KINERJA
         Route::get('/realisasi', [RealisasiController::class, 'index']);

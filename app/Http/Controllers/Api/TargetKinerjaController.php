@@ -31,10 +31,7 @@ class TargetKinerjaController extends Controller
             'id_satuan.uuid' => 'Format ID Satuan tidak valid.',
             'id_satuan.exists' => 'Satuan yang dipilih tidak ditemukan.',
 
-            'tahun.required' => 'Tahun wajib diisi.',
-            'tahun.integer' => 'Tahun harus berupa angka.',
-            'tahun.min' => 'Tahun minimal 2000.',
-            'tahun.max' => 'Tahun maksimal 2100.',
+            'tahun.prohibited' => 'Tahun ditentukan otomatis oleh sistem dan tidak boleh dikirim.',
 
             'target_volume.required' => 'Koefisien/Volume wajib diisi.',
             'target_volume.numeric' => 'Koefisien/Volume harus berupa angka.',
@@ -163,6 +160,7 @@ class TargetKinerjaController extends Controller
 
     /**
      * Validasi input berdasarkan tingkat.
+     * Tahun tidak diterima dari request karena ditentukan otomatis.
      */
     private function validasiInput(Request $request): array
     {
@@ -208,10 +206,7 @@ class TargetKinerjaController extends Controller
             ],
 
             'tahun' => [
-                'required',
-                'integer',
-                'min:2000',
-                'max:2100',
+                'prohibited',
             ],
 
             'target_volume' => [
@@ -356,6 +351,7 @@ class TargetKinerjaController extends Controller
 
     /**
      * Menambahkan Target Kinerja.
+     * Tahun otomatis mengikuti tahun kalender berjalan.
      * Hanya Super Admin yang dapat menambahkan.
      */
     public function store(Request $request)
@@ -369,6 +365,8 @@ class TargetKinerjaController extends Controller
         $validated = $this->validasiInput($request);
 
         return DB::transaction(function () use ($request, $validated) {
+            $tahunSekarang = now()->year;
+
             $dataTarget = $this->ambilDataTarget(
                 $validated['tingkat'],
                 $validated['id_data']
@@ -377,14 +375,14 @@ class TargetKinerjaController extends Controller
             $this->validasiDuplikasi(
                 $dataTarget['id_indikator'],
                 $dataTarget['kode_rekening'],
-                (int) $validated['tahun']
+                $tahunSekarang
             );
 
             $target = TargetKinerja::create([
                 'id_indikator' => $dataTarget['id_indikator'],
                 'id_satuan' => $validated['id_satuan'],
                 'bidang_id' => $validated['bidang_id'],
-                'tahun' => $validated['tahun'],
+                'tahun' => $tahunSekarang,
                 'kode_rekening' => $dataTarget['kode_rekening'],
                 'target_volume' => $validated['target_volume'],
 
@@ -436,6 +434,7 @@ class TargetKinerjaController extends Controller
 
     /**
      * Mengubah Target Kinerja.
+     * Tahun asli tetap dipertahankan dan tidak dapat diubah.
      * Hanya Super Admin yang dapat memperbarui.
      */
     public function update(
@@ -485,10 +484,11 @@ class TargetKinerjaController extends Controller
                 $validated['id_data']
             );
 
+            // Gunakan tahun asli Target Kinerja.
             $this->validasiDuplikasi(
                 $dataTarget['id_indikator'],
                 $dataTarget['kode_rekening'],
-                (int) $validated['tahun'],
+                (int) $target->tahun,
                 $target->id_target_kinerja
             );
 
@@ -496,7 +496,6 @@ class TargetKinerjaController extends Controller
                 'id_indikator' => $dataTarget['id_indikator'],
                 'id_satuan' => $validated['id_satuan'],
                 'bidang_id' => $validated['bidang_id'],
-                'tahun' => $validated['tahun'],
                 'kode_rekening' => $dataTarget['kode_rekening'],
                 'target_volume' => $validated['target_volume'],
                 'target_anggaran' =>

@@ -8,7 +8,6 @@ use Illuminate\Http\Request;
 class RataRataCapaianController extends Controller
 {
     /**
-     * Menghitung Rata-rata Capaian Kinerja.
      * Rumus:
      * (Total Capaian Anggaran + Total Capaian Outcome) / 2
      */
