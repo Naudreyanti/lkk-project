@@ -33,6 +33,8 @@ class AuthController extends Controller
         ];
     }
 
+    // LOGIN
+
     public function login(Request $request): JsonResponse
     {
         $credentials = $request->validate(
@@ -55,7 +57,6 @@ class AuthController extends Controller
             ]);
         }
 
-        // Tolak login jika akun berstatus Nonaktif.
         if ($user->status_akun !== 'Aktif') {
             throw ValidationException::withMessages([
                 'email' => ['Akun kamu sedang dinonaktifkan. Silakan hubungi Super Admin.'],
@@ -72,9 +73,31 @@ class AuthController extends Controller
                 : 'Login berhasil.',
             'token' => $token,
             'wajib_ganti_password' => $wajibGantiPassword,
-            'user' => $user->load('bidang'),
+            'user' => $user->load('bidang:id,nama_bidang'),
         ]);
     }
+
+    // MENAMPILKAN PROFIL PENGGUNA YANG SEDANG LOGIN
+
+    public function me(Request $request): JsonResponse
+    {
+        $user = $request->user()->load('bidang:id,nama_bidang');
+
+        return response()->json([
+            'message' => 'Profil berhasil diambil.',
+            'data' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'nip' => $user->nip,
+                'email' => $user->email,
+                'role' => $user->role,
+                'bidang' => $user->bidang,
+                'status_akun' => $user->status_akun,
+            ],
+        ]);
+    }
+
+    // GANTI PASSWORD
 
     public function gantiPassword(Request $request): JsonResponse
     {
@@ -105,8 +128,8 @@ class AuthController extends Controller
         $user->wajib_ganti_password = false;
         $user->save();
 
-        // Hapus token lain agar sesi lama tidak tetap aktif.
         // Token yang sedang digunakan tetap dipertahankan.
+        // Token lain dicabut.
         $currentToken = $user->currentAccessToken();
 
         $user->tokens()
@@ -119,9 +142,11 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Password berhasil diganti.',
             'wajib_ganti_password' => false,
-            'user' => $user->load('bidang'),
+            'user' => $user->load('bidang:id,nama_bidang'),
         ]);
     }
+
+    // LOGOUT
 
     public function logout(Request $request): JsonResponse
     {

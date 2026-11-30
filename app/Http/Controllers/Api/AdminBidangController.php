@@ -25,6 +25,7 @@ class AdminBidangController extends Controller
             'integer' => ':attribute harus berupa bilangan bulat.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'in' => ':attribute yang dipilih tidak valid.',
+            'regex' => ':attribute harus berupa angka dengan panjang maksimal 18 digit.',
         ];
     }
 
@@ -32,10 +33,16 @@ class AdminBidangController extends Controller
     {
         return [
             'name' => 'Nama Admin Bidang',
+            'nip' => 'NIP',
             'email' => 'Email',
             'password' => 'Kata Sandi',
             'bidang_id' => 'Bidang',
         ];
+    }
+
+    private function namaBidang(User $admin): string
+    {
+        return $admin->bidang()->value('nama_bidang') ?? 'Tidak diketahui';
     }
 
     // MENAMPILKAN DAFTAR ADMIN BIDANG
@@ -49,6 +56,7 @@ class AdminBidangController extends Controller
             ->get([
                 'id',
                 'name',
+                'nip',
                 'email',
                 'role',
                 'bidang_id',
@@ -69,6 +77,11 @@ class AdminBidangController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'nip' => [
+                'required',
+                'regex:/^[0-9]{1,18}$/',
+                'unique:users,nip',
+            ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'bidang_id' => ['required', 'integer', 'exists:bidangs,id'],
         ], $this->pesanValidasi(), $this->namaAtribut());
@@ -82,6 +95,7 @@ class AdminBidangController extends Controller
         ) {
             $user = User::create([
                 'name' => $validated['name'],
+                'nip' => $validated['nip'],
                 'email' => $validated['email'],
                 'password' => $passwordSementara,
                 'role' => 'admin_bidang',
@@ -89,9 +103,10 @@ class AdminBidangController extends Controller
                 'status_akun' => 'Aktif',
             ]);
 
-            // Wajib mengganti password saat login pertama.
             $user->wajib_ganti_password = true;
             $user->save();
+
+            $namaBidang = $this->namaBidang($user);
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -108,7 +123,7 @@ class AdminBidangController extends Controller
                     'status_akun',
                     'wajib_ganti_password',
                 ]),
-                'keterangan' => 'Menambahkan akun Admin Bidang dengan password sementara.',
+                'keterangan' => "Menambahkan akun Admin Bidang {$namaBidang}.",
             ]);
 
             return $user;
@@ -142,10 +157,17 @@ class AdminBidangController extends Controller
     {
         $admin = User::query()
             ->where('role', 'admin_bidang')
+            ->with('bidang:id,nama_bidang')
             ->findOrFail($id);
 
         $validated = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'nip' => [
+                'sometimes',
+                'required',
+                'regex:/^[0-9]{1,18}$/',
+                Rule::unique('users', 'nip')->ignore($admin->id),
+            ],
             'email' => [
                 'sometimes',
                 'required',
@@ -169,6 +191,8 @@ class AdminBidangController extends Controller
         }
 
         DB::transaction(function () use ($admin, $validated, $request) {
+            $namaBidangSebelum = $this->namaBidang($admin);
+
             $sebelum = $admin->only([
                 'id',
                 'name',
@@ -183,12 +207,13 @@ class AdminBidangController extends Controller
 
             if (array_key_exists('password', $validated)) {
                 $admin->wajib_ganti_password = true;
-
-                // Cabut seluruh token lama.
                 $admin->tokens()->delete();
             }
 
             $admin->save();
+            $admin->load('bidang:id,nama_bidang');
+
+            $namaBidangSesudah = $this->namaBidang($admin);
 
             AuditLog::create([
                 'user_id' => $request->user()->id,
@@ -205,7 +230,7 @@ class AdminBidangController extends Controller
                     'status_akun',
                     'wajib_ganti_password',
                 ]),
-                'keterangan' => 'Memperbarui akun Admin Bidang.',
+                'keterangan' => "Memperbarui akun Admin Bidang {$namaBidangSebelum} menjadi {$namaBidangSesudah}.",
             ]);
         });
 
@@ -228,8 +253,11 @@ class AdminBidangController extends Controller
         ) {
             $admin = User::query()
                 ->where('role', 'admin_bidang')
+                ->with('bidang:id,nama_bidang')
                 ->lockForUpdate()
                 ->findOrFail($id);
+
+            $namaBidang = $this->namaBidang($admin);
 
             $sebelum = $admin->only([
                 'id',
@@ -245,7 +273,6 @@ class AdminBidangController extends Controller
             $admin->wajib_ganti_password = true;
             $admin->save();
 
-            // Cabut seluruh token lama milik Admin Bidang.
             $admin->tokens()->delete();
 
             AuditLog::create([
@@ -263,7 +290,7 @@ class AdminBidangController extends Controller
                     'status_akun',
                     'wajib_ganti_password',
                 ]),
-                'keterangan' => 'Mereset password Admin Bidang dan mewajibkan penggantian password saat login berikutnya.',
+                'keterangan' => "Mereset password Admin Bidang {$namaBidang} dan mewajibkan penggantian password saat login berikutnya.",
             ]);
 
             return $admin;
@@ -283,12 +310,15 @@ class AdminBidangController extends Controller
         $admin = DB::transaction(function () use ($id, $request) {
             $admin = User::query()
                 ->where('role', 'admin_bidang')
+                ->with('bidang:id,nama_bidang')
                 ->lockForUpdate()
                 ->findOrFail($id);
 
             if ($admin->status_akun === 'Nonaktif') {
                 abort(422, 'Akun Admin Bidang sudah berstatus Nonaktif.');
             }
+
+            $namaBidang = $this->namaBidang($admin);
 
             $sebelum = $admin->only([
                 'id',
@@ -302,7 +332,6 @@ class AdminBidangController extends Controller
             $admin->status_akun = 'Nonaktif';
             $admin->save();
 
-            // Cabut seluruh token agar sesi lama tidak bisa digunakan.
             $admin->tokens()->delete();
 
             AuditLog::create([
@@ -319,7 +348,7 @@ class AdminBidangController extends Controller
                     'bidang_id',
                     'status_akun',
                 ]),
-                'keterangan' => 'Menonaktifkan akun Admin Bidang dan mencabut seluruh token login.',
+                'keterangan' => "Menonaktifkan akun Admin Bidang {$namaBidang} dan mencabut seluruh token login.",
             ]);
 
             return $admin;
@@ -338,12 +367,15 @@ class AdminBidangController extends Controller
         $admin = DB::transaction(function () use ($id, $request) {
             $admin = User::query()
                 ->where('role', 'admin_bidang')
+                ->with('bidang:id,nama_bidang')
                 ->lockForUpdate()
                 ->findOrFail($id);
 
             if ($admin->status_akun === 'Aktif') {
                 abort(422, 'Akun Admin Bidang sudah berstatus Aktif.');
             }
+
+            $namaBidang = $this->namaBidang($admin);
 
             $sebelum = $admin->only([
                 'id',
@@ -371,7 +403,7 @@ class AdminBidangController extends Controller
                     'bidang_id',
                     'status_akun',
                 ]),
-                'keterangan' => 'Mengaktifkan kembali akun Admin Bidang.',
+                'keterangan' => "Mengaktifkan kembali akun Admin Bidang {$namaBidang}.",
             ]);
 
             return $admin;
