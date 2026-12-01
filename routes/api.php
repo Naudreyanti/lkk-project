@@ -56,6 +56,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/admin-bidang', [AdminBidangController::class, 'store']);
         Route::put('/admin-bidang/{id}', [AdminBidangController::class, 'update']);
         Route::post('/admin-bidang/{id}/reset-password', [AdminBidangController::class, 'resetPassword']);
+        Route::post('/admin-bidang/{id}/aktifkan', [AdminBidangController::class, 'aktifkan']);
+        Route::post('/admin-bidang/{id}/nonaktifkan', [AdminBidangController::class, 'nonaktifkan']);
         Route::delete('/admin-bidang/{id}', [AdminBidangController::class, 'destroy']);
 
         // MASTER DATA
