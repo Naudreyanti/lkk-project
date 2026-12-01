@@ -92,6 +92,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'update']);
         Route::patch('/target-kinerja/{target_kinerja}/status', [TargetKinerjaController::class, 'ubahStatus']);
 
+        // REALISASI KINERJA
+        Route::get('/realisasi', [RealisasiController::class, 'index']);
+
         // REALISASI ANGGARAN
         Route::get('/realisasi-anggaran', [RealisasiAnggaranController::class, 'index']);
         Route::get('/realisasi-anggaran/kegiatan', [RealisasiAnggaranController::class, 'kegiatan']);
