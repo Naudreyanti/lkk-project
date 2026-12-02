@@ -131,14 +131,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/laporan-lkk/pdf', [LaporanLkkController::class, 'pdf']);
         Route::get('/laporan-lkk/excel', [LaporanLkkController::class, 'excel']);
 
-        
         // PERIODE
-Route::get('/periode', [PeriodeController::class, 'index']);
-Route::post('/periode', [PeriodeController::class, 'store']);
-Route::get('/periode/{id}', [PeriodeController::class, 'show']);
-Route::put('/periode/{id}', [PeriodeController::class, 'update']);
-Route::patch('/periode/{id}', [PeriodeController::class, 'update']);
-Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
+        Route::get('/periode', [PeriodeController::class, 'index']);
+        Route::post('/periode', [PeriodeController::class, 'store']);
+        Route::get('/periode/{id}', [PeriodeController::class, 'show']);
+        Route::put('/periode/{id}', [PeriodeController::class, 'update']);
+        Route::patch('/periode/{id}', [PeriodeController::class, 'update']);
+        Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
     });
 
     // ADMIN BIDANG
@@ -151,7 +150,7 @@ Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
         // REALISASI KINERJA
         Route::get('/realisasi', [RealisasiController::class, 'index']);
         Route::post('/realisasi', [RealisasiController::class, 'store']);
-        Route::put('/realisasi/{id}', [RealisasiController::class, 'update']);
+        Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
 
         // REALISASI TARGET BULANAN
         Route::get('/realisasi-target-bulanan', [RealisasiTargetBulananController::class, 'index']);

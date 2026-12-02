@@ -328,7 +328,7 @@ class RealisasiController extends Controller
     }
 
     /**
-     * Menginput Realisasi baru atau memperbarui data yang sudah ada.
+     * Menginput Realisasi baru.
      * Satu Target Kinerja hanya memiliki satu Realisasi untuk setiap Periode.
      */
     public function store(Request $request)
@@ -433,27 +433,24 @@ class RealisasiController extends Controller
                 );
             }
 
-            // 7. Cari Realisasi yang sudah ada untuk target dan periode.
-            $realisasi = Realisasi::where(
+            // 7. Periksa apakah Realisasi untuk Target dan Periode sudah ada.
+            $realisasiSudahAda = Realisasi::where(
                 'id_target_kinerja',
                 $target->id_target_kinerja
             )
                 ->where('id_periode', $periode->id_periode)
-                ->lockForUpdate()
-                ->first();
+                ->exists();
 
-            $dataBaru = $realisasi === null;
-
-            // Cegah akun lain mengambil alih data.
-            if (
-                $realisasi &&
-                (int) $realisasi->id_penginput !== (int) $user->id
-            ) {
-                abort(
-                    403,
-                    'Kamu tidak memiliki akses untuk memperbarui realisasi yang diinput oleh akun lain.'
-                );
+            if ($realisasiSudahAda) {
+                throw ValidationException::withMessages([
+                    'id_target_kinerja' => [
+                        'Realisasi untuk Target Kinerja dan Periode ini sudah pernah diinput.',
+                    ],
+                ]);
             }
+
+            $realisasi = null;
+            $dataBaru = true;
 
             // 8. Tentukan nilai akhir kedua catatan.
             $permasalahan = array_key_exists('permasalahan', $validated)
