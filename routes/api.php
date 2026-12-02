@@ -82,8 +82,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/indikator/{id}', [IndikatorController::class, 'destroy']);
 
         Route::post('/satuan', [SatuanController::class, 'store']);
-        Route::put('/satuan/{id}', [SatuanController::class, 'update']);
-        Route::delete('/satuan/{id}', [SatuanController::class, 'destroy']);
+        Route::put('/satuan/{satuan}', [SatuanController::class, 'update']);
+        Route::delete('/satuan/{satuan}', [SatuanController::class, 'destroy']);
 
         // TARGET KINERJA
         Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
