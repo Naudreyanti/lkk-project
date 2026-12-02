@@ -116,11 +116,11 @@ class IndikatorController extends Controller
 
     /**
      * Menampilkan daftar indikator.
-     * Hanya Super Admin yang dapat mengakses Master Data.
+     * Super Admin dan Admin Bidang dapat melihat Master Data.
      */
     public function index(Request $request)
     {
-        if ($request->user()->role !== 'super_admin') {
+        if (!in_array($request->user()->role, ['super_admin', 'admin_bidang'])) {
             return response()->json([
                 'message' => 'Kamu tidak memiliki izin untuk mengakses fitur ini.',
             ], 403);

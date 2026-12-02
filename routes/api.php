@@ -130,6 +130,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/laporan-lkk', [LaporanLkkController::class, 'index']);
         Route::get('/laporan-lkk/pdf', [LaporanLkkController::class, 'pdf']);
         Route::get('/laporan-lkk/excel', [LaporanLkkController::class, 'excel']);
+
+        // PERIODE
+        Route::get('/periode', [PeriodeController::class, 'index']);
     });
 
     // ADMIN BIDANG
