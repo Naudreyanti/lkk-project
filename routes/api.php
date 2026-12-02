@@ -131,8 +131,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/laporan-lkk/pdf', [LaporanLkkController::class, 'pdf']);
         Route::get('/laporan-lkk/excel', [LaporanLkkController::class, 'excel']);
 
+        
         // PERIODE
-        Route::get('/periode', [PeriodeController::class, 'index']);
+Route::get('/periode', [PeriodeController::class, 'index']);
+Route::post('/periode', [PeriodeController::class, 'store']);
+Route::get('/periode/{id}', [PeriodeController::class, 'show']);
+Route::put('/periode/{id}', [PeriodeController::class, 'update']);
+Route::patch('/periode/{id}', [PeriodeController::class, 'update']);
+Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
     });
 
     // ADMIN BIDANG
