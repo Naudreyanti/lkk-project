@@ -101,7 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/realisasi-anggaran/program', [RealisasiAnggaranController::class, 'program']);
         Route::get('/realisasi-anggaran/urusan', [RealisasiAnggaranController::class, 'urusan']);
         Route::get('/realisasi-anggaran/total', [RealisasiAnggaranController::class, 'total']);
-        Route::put('/realisasi-anggaran/{id_target_kinerja}', [RealisasiAnggaranController::class, 'update']);
+        Route::put('/realisasi-anggaran/{target_kinerja}', [RealisasiAnggaranController::class, 'update']);
 
         // CAPAIAN KINERJA ANGGARAN/KEUANGAN
         Route::get('/capaian-anggaran', [CapaianAnggaranController::class, 'index']);
@@ -159,6 +159,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/periode', [PeriodeController::class, 'index']);
     });
 
-    // AUDIT LOG
-    Route::get('/audit-log', [AuditLogController::class, 'index']);
+    // AUDIT LOG - KHUSUS SUPER ADMIN
+    Route::get('/audit-log', [AuditLogController::class, 'index'])
+        ->middleware('role:super_admin');
 });
