@@ -13,6 +13,7 @@ class AuditLogController extends Controller
     {
         $logs = AuditLog::query()
             ->with('user:id,name,email,role')
+            ->where('waktu_aktivitas', '>=', now()->subDays(90))
             ->orderByDesc('waktu_aktivitas')
             ->paginate(20);
 

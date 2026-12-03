@@ -25,7 +25,7 @@ class AdminBidangController extends Controller
             'integer' => ':attribute harus berupa bilangan bulat.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'in' => ':attribute yang dipilih tidak valid.',
-            'regex' => ':attribute harus berupa angka dengan panjang maksimal 18 digit.',
+            'regex' => ':attribute harus terdiri dari tepat 18 digit angka.',
         ];
     }
 
@@ -79,7 +79,7 @@ class AdminBidangController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'nip' => [
                 'required',
-                'regex:/^[0-9]{1,18}$/',
+                'regex:/^[0-9]{18}$/',
                 'unique:users,nip',
             ],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -117,6 +117,7 @@ class AdminBidangController extends Controller
                 'data_sesudah' => $user->only([
                     'id',
                     'name',
+                    'nip',
                     'email',
                     'role',
                     'bidang_id',
@@ -165,7 +166,7 @@ class AdminBidangController extends Controller
             'nip' => [
                 'sometimes',
                 'required',
-                'regex:/^[0-9]{1,18}$/',
+                'regex:/^[0-9]{18}$/',
                 Rule::unique('users', 'nip')->ignore($admin->id),
             ],
             'email' => [
@@ -196,6 +197,7 @@ class AdminBidangController extends Controller
             $sebelum = $admin->only([
                 'id',
                 'name',
+                'nip',
                 'email',
                 'role',
                 'bidang_id',
@@ -224,6 +226,7 @@ class AdminBidangController extends Controller
                 'data_sesudah' => $admin->only([
                     'id',
                     'name',
+                    'nip',
                     'email',
                     'role',
                     'bidang_id',
@@ -262,6 +265,7 @@ class AdminBidangController extends Controller
             $sebelum = $admin->only([
                 'id',
                 'name',
+                'nip',
                 'email',
                 'role',
                 'bidang_id',
@@ -284,6 +288,7 @@ class AdminBidangController extends Controller
                 'data_sesudah' => $admin->only([
                     'id',
                     'name',
+                    'nip',
                     'email',
                     'role',
                     'bidang_id',
@@ -323,6 +328,7 @@ class AdminBidangController extends Controller
             $sebelum = $admin->only([
                 'id',
                 'name',
+                'nip',
                 'email',
                 'role',
                 'bidang_id',
@@ -343,6 +349,7 @@ class AdminBidangController extends Controller
                 'data_sesudah' => $admin->only([
                     'id',
                     'name',
+                    'nip',
                     'email',
                     'role',
                     'bidang_id',
@@ -380,6 +387,7 @@ class AdminBidangController extends Controller
             $sebelum = $admin->only([
                 'id',
                 'name',
+                'nip',
                 'email',
                 'role',
                 'bidang_id',
@@ -398,6 +406,7 @@ class AdminBidangController extends Controller
                 'data_sesudah' => $admin->only([
                     'id',
                     'name',
+                    'nip',
                     'email',
                     'role',
                     'bidang_id',
