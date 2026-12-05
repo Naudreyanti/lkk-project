@@ -38,6 +38,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
+    // REALISASI TARGET BULANAN
+    // Super Admin dan Admin Bidang dapat mengakses.
+    // Pembatasan role dan bidang diperiksa di controller.
+    Route::get('/admin-bidang/realisasi-target-bulanan', [
+        RealisasiTargetBulananController::class,
+        'index'
+    ]);
+
     // MASTER DATA
     Route::get('/bidang', [BidangController::class, 'index']);
 
@@ -151,9 +159,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/realisasi', [RealisasiController::class, 'index']);
         Route::post('/realisasi', [RealisasiController::class, 'store']);
         Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
-
-        // REALISASI TARGET BULANAN
-        Route::get('/realisasi-target-bulanan', [RealisasiTargetBulananController::class, 'index']);
 
         // PERIODE
         Route::get('/periode', [PeriodeController::class, 'index']);

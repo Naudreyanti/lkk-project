@@ -18,6 +18,15 @@ class RealisasiKoefisienController extends Controller
             'tahun' => ['required', 'integer', 'min:2000', 'max:2100'],
             'bulan' => ['required', 'integer', 'between:1,12'],
             'id_sub_kegiatan' => ['sometimes', 'uuid'],
+            'bidang_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:bidangs,id',
+            ],
+        ], [
+            'bidang_id.integer' => 'Format ID Bidang tidak valid.',
+            'bidang_id.exists' => 'Bidang yang dipilih tidak ditemukan.',
         ]);
     }
 
@@ -49,6 +58,12 @@ class RealisasiKoefisienController extends Controller
             },
         ])
             ->where('tahun', $tahun)
+            ->when(
+                isset($validated['bidang_id']),
+                function ($query) use ($validated) {
+                    $query->where('bidang_id', $validated['bidang_id']);
+                }
+            )
             ->whereHas('indikator.subKegiatan', function ($query) use ($validated) {
                 if (!empty($validated['id_sub_kegiatan'])) {
                     $query->where(
@@ -125,11 +140,14 @@ class RealisasiKoefisienController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $capaianOutcome = app(CapaianOutcomeController::class);
 
         $data = $capaianOutcome
-            ->queryKegiatan($tahun, $bulan)
+            ->queryKegiatan($tahun, $bulan, $bidangId)
             ->orderBy('kode_kegiatan')
             ->get()
             ->map(function ($kegiatan) use ($tahun, $bulan) {
@@ -167,11 +185,14 @@ class RealisasiKoefisienController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $capaianOutcome = app(CapaianOutcomeController::class);
 
         $data = $capaianOutcome
-            ->queryProgram($tahun, $bulan)
+            ->queryProgram($tahun, $bulan, $bidangId)
             ->orderBy('kode_program')
             ->get()
             ->map(function ($program) use ($tahun, $bulan) {
@@ -209,12 +230,16 @@ class RealisasiKoefisienController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $capaianOutcome = app(CapaianOutcomeController::class);
 
         $program = $capaianOutcome->queryProgram(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         );
 
         $jumlahTotal = DB::query()

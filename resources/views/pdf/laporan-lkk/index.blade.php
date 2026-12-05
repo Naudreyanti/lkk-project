@@ -46,20 +46,31 @@
         }
 
         .identitas .nilai {
-            width: 30%;
+            width: 43%;
+        }
+
+        /* Ruang pemisah antara identitas kantor dan jumlah master */
+        .identitas .pemisah {
+            width: 3%;
+            padding: 0;
+            background-color: #FFFFFF;
         }
 
         .identitas .jumlah-label {
-            width: 32%;
+            width: 24%;
             background-color: #F9FAFB;
             font-weight: bold;
+            padding-left: 5px;
+            padding-right: 2px;
         }
 
         .identitas .jumlah-nilai {
-            width: 18%;
+            width: 10%;
             background-color: #F9FAFB;
             text-align: center;
             font-weight: bold;
+            padding-left: 2px;
+            padding-right: 2px;
         }
 
         /* TABEL LAPORAN */
@@ -207,17 +218,23 @@
     <table class="identitas">
         <colgroup>
             <col style="width: 20%">
-            <col style="width: 30%">
-            <col style="width: 32%">
-            <col style="width: 18%">
+            <col style="width: 43%">
+            <col style="width: 3%">
+            <col style="width: 24%">
+            <col style="width: 10%">
         </colgroup>
 
         <tr>
             <td class="label">KODE BIDANG URUSAN</td>
+
             <td class="nilai">
                 : {{ $laporan['kode_bidang_urusan'] ?? '5.03 dan 5.04' }}
             </td>
+
+            <td class="pemisah"></td>
+
             <td class="jumlah-label">JUMLAH PROGRAM</td>
+
             <td class="jumlah-nilai">
                 {{ $laporan['jumlah_program'] ?? 0 }}
             </td>
@@ -225,10 +242,15 @@
 
         <tr>
             <td class="label">UNIT ORGANISASI</td>
+
             <td class="nilai">
                 : {{ $laporan['unit_organisasi'] ?? 'Badan Kepegawaian dan Pengembangan Sumber Daya Manusia Kabupaten Buleleng' }}
             </td>
+
+            <td class="pemisah"></td>
+
             <td class="jumlah-label">JUMLAH KEGIATAN</td>
+
             <td class="jumlah-nilai">
                 {{ $laporan['jumlah_kegiatan'] ?? 0 }}
             </td>
@@ -236,8 +258,13 @@
 
         <tr>
             <td class="label">LAPORAN CAPAIAN BULAN</td>
+
             <td class="nilai">: {{ $namaBulan }}</td>
+
+            <td class="pemisah"></td>
+
             <td class="jumlah-label">JUMLAH SUB KEGIATAN</td>
+
             <td class="jumlah-nilai">
                 {{ $laporan['jumlah_sub_kegiatan'] ?? 0 }}
             </td>
@@ -245,10 +272,28 @@
 
         <tr>
             <td class="label">RKA/DPA TAHUN ANGGARAN</td>
+
             <td class="nilai">: {{ $laporan['tahun'] ?? '' }}</td>
-            <td></td>
-            <td></td>
+
+            <td class="pemisah"></td>
+
+            <td colspan="2"></td>
         </tr>
+
+        {{-- BIDANG DITAMPILKAN HANYA JIKA FILTER BIDANG DIPILIH --}}
+        @if(!empty($laporan['bidang']))
+            <tr>
+                <td class="label">BIDANG</td>
+
+                <td class="nilai">
+                    : {{ $laporan['bidang'] }}
+                </td>
+
+                <td class="pemisah"></td>
+
+                <td colspan="2"></td>
+            </tr>
+        @endif
     </table>
 
     <!-- TABEL LAPORAN LKK -->
@@ -342,16 +387,22 @@
 
                     <td>{{ $baris['indikator'] ?? '' }}</td>
 
+                    <!-- TARGET ANGGARAN -->
                     <td class="angka">
-                        {{ $baris['target_anggaran'] ?? '' }}
+                        {{ isset($baris['target_anggaran'])
+                            ? number_format((float) $baris['target_anggaran'], 0, ',', '.')
+                            : '' }}
                     </td>
 
                     <td class="angka">
                         {{ $baris['target_volume'] ?? '' }}
                     </td>
 
+                    <!-- REALISASI ANGGARAN -->
                     <td class="angka">
-                        {{ $baris['realisasi_anggaran'] ?? '' }}
+                        {{ isset($baris['realisasi_anggaran'])
+                            ? number_format((float) $baris['realisasi_anggaran'], 0, ',', '.')
+                            : '' }}
                     </td>
 
                     <td class="angka">
@@ -370,8 +421,11 @@
                         {{ $baris['capaian_outcome'] ?? '' }}
                     </td>
 
+                    {{-- Rata-rata capaian hanya ditampilkan pada baris total --}}
                     <td class="angka">
-                        {{ $baris['rata_rata_capaian'] ?? '' }}
+                        {{ ($baris['tingkat'] ?? '') === 'total'
+                            ? ($baris['rata_rata_capaian'] ?? '')
+                            : '' }}
                     </td>
                 </tr>
             @empty
@@ -412,7 +466,7 @@
         <tr>
             <td width="55%"></td>
             <td width="45%">
-                Singaraja, ................................ {{ $laporan['tahun'] ?? '' }}
+                Singaraja, {{ now()->locale('id')->translatedFormat('d F Y') }}
                 <br><br>
                 Kepala Badan Kepegawaian dan Pengembangan SDM
                 <br><br><br><br>

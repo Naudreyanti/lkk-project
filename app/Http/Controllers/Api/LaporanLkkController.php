@@ -9,6 +9,7 @@ use App\Models\Kegiatan;
 use App\Models\SubKegiatan;
 use App\Models\TargetKinerja;
 use App\Models\Realisasi;
+use App\Models\Bidang;
 use App\Exports\LaporanLkkExport;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
@@ -24,6 +25,7 @@ class LaporanLkkController extends Controller
         return $request->validate([
             'tahun' => ['required', 'integer', 'min:2000', 'max:2100'],
             'bulan' => ['required', 'integer', 'between:1,12'],
+            'bidang_id' => ['sometimes', 'nullable', 'integer', 'exists:bidangs,id'],
         ]);
     }
 
@@ -67,42 +69,55 @@ class LaporanLkkController extends Controller
      */
     private function ambilSumberPerhitungan(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ): array {
         $parameter = [
             'tahun' => $tahun,
             'bulan' => $bulan,
         ];
 
+        if ($bidangId !== null) {
+            $parameter['bidang_id'] = $bidangId;
+        }
+
         // Capaian Anggaran.
+        $parameterAnggaran = [
+            'tahun' => $tahun,
+        ];
+
+        if ($bidangId !== null) {
+            $parameterAnggaran['bidang_id'] = $bidangId;
+        }
+
         $anggaranSub = $this->ambilResponsData(
             CapaianAnggaranController::class,
             'index',
-            ['tahun' => $tahun]
+            $parameterAnggaran
         );
 
         $anggaranKegiatan = $this->ambilResponsData(
             CapaianAnggaranController::class,
             'kegiatan',
-            ['tahun' => $tahun]
+            $parameterAnggaran
         );
 
         $anggaranProgram = $this->ambilResponsData(
             CapaianAnggaranController::class,
             'program',
-            ['tahun' => $tahun]
+            $parameterAnggaran
         );
 
         $anggaranUrusan = $this->ambilResponsData(
             CapaianAnggaranController::class,
             'urusan',
-            ['tahun' => $tahun]
+            $parameterAnggaran
         );
 
         $anggaranTotal = $this->ambilResponsData(
             CapaianAnggaranController::class,
             'total',
-            ['tahun' => $tahun]
+            $parameterAnggaran
         );
 
         // Capaian Outcome/Output.
@@ -237,25 +252,27 @@ class LaporanLkkController extends Controller
     }
 
     /**
-     * Mengambil Target Kinerja yang sudah memiliki realisasi
+     * Mengambil seluruh Target Kinerja pada tahun laporan.
+     *
+     * Target tetap ditampilkan meskipun belum memiliki Realisasi
      * pada bulan dan tahun laporan yang dipilih.
      */
     private function ambilTargetVolume(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ): array {
         $targets = TargetKinerja::with([
             'indikator',
             'satuan',
         ])
             ->where('tahun', $tahun)
-            ->whereHas('realisasi', function ($query) use ($tahun, $bulan) {
-                $query->whereHas('periode', function ($periode) use ($tahun, $bulan) {
-                    $periode
-                        ->where('tahun', $tahun)
-                        ->where('bulan', $bulan);
-                });
-            })
+            ->when(
+                $bidangId !== null,
+                function ($query) use ($bidangId) {
+                    $query->where('bidang_id', $bidangId);
+                }
+            )
             ->get();
 
         $hasil = [
@@ -320,7 +337,7 @@ class LaporanLkkController extends Controller
             'target_volume' => $targetVolume,
 
             'realisasi_anggaran' => $realisasiAnggaran,
-            'realisasi_volume' => $koefisien['realisasi_koefisien'] ?? '',
+            'realisasi_volume' => $koefisien['realisasi_koefisien'] ?? 0,
 
             'satuan' => $namaSatuan
                 ?? $anggaran['satuan']['nama_satuan']
@@ -337,9 +354,22 @@ class LaporanLkkController extends Controller
      * Mengambil permasalahan dan upaya tindak lanjut
      * hanya dari bulan dan tahun laporan yang dipilih.
      */
-    private function ambilCatatan(int $tahun, int $bulan): array
-    {
+    private function ambilCatatan(
+        int $tahun,
+        int $bulan,
+        ?int $bidangId = null
+    ): array {
+        $idTarget = TargetKinerja::where('tahun', $tahun)
+            ->when(
+                $bidangId !== null,
+                function ($query) use ($bidangId) {
+                    $query->where('bidang_id', $bidangId);
+                }
+            )
+            ->select('id_target_kinerja');
+
         $realisasi = Realisasi::with('periode')
+            ->whereIn('id_target_kinerja', $idTarget)
             ->whereHas('periode', function ($query) use ($tahun, $bulan) {
                 $query
                     ->where('tahun', $tahun)
@@ -371,16 +401,45 @@ class LaporanLkkController extends Controller
 
     /**
      * Menyusun seluruh data laporan LKK.
-     * Hanya menampilkan hierarki yang memiliki Target Kinerja
-     * dengan realisasi pada bulan dan tahun laporan.
+     * Menampilkan Target Kinerja pada tahun laporan,
+     * baik yang sudah memiliki Realisasi maupun yang belum.
      */
     private function ambilDataLaporan(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ): array {
-        $sumber = $this->ambilSumberPerhitungan($tahun, $bulan);
+        $sumber = $this->ambilSumberPerhitungan(
+            $tahun,
+            $bulan,
+            $bidangId
+        );
 
-        $targetVolume = $this->ambilTargetVolume($tahun, $bulan);
+        $targetVolume = $this->ambilTargetVolume(
+            $tahun,
+            $bulan,
+            $bidangId
+        );
+
+        // Menghitung rata-rata Target Koefisien/Volume pada tingkat Program.
+        $totalNilaiProgram = 0;
+        $jumlahProgramDenganTarget = 0;
+
+        foreach ($targetVolume['program'] as $targetProgram) {
+            if (
+                $targetProgram->target_volume === null ||
+                $targetProgram->target_volume === ''
+            ) {
+                continue;
+            }
+
+            $totalNilaiProgram += (float) $targetProgram->target_volume;
+            $jumlahProgramDenganTarget++;
+        }
+
+        $totalTargetVolume = $jumlahProgramDenganTarget > 0
+            ? round($totalNilaiProgram / $jumlahProgramDenganTarget, 2)
+            : 0;
 
         $urusans = Urusan::with([
             'programs.indikator',
@@ -425,8 +484,7 @@ class LaporanLkkController extends Controller
                         $targetSub =
                             $targetVolume['sub_kegiatan'][$idSubKegiatan] ?? null;
 
-                        // Sub Kegiatan tanpa target yang memiliki realisasi
-                        // pada periode laporan tidak ditampilkan.
+                        // Sub Kegiatan tanpa Target Kinerja tidak ditampilkan.
                         if (!$targetSub) {
                             continue;
                         }
@@ -446,7 +504,7 @@ class LaporanLkkController extends Controller
                     }
 
                     // Kegiatan ditampilkan jika memiliki target langsung
-                    // atau mempunyai Sub Kegiatan yang memenuhi syarat.
+                    // atau mempunyai Sub Kegiatan yang memiliki Target Kinerja.
                     if (!$targetKegiatan && empty($barisSubKegiatan)) {
                         continue;
                     }
@@ -473,7 +531,7 @@ class LaporanLkkController extends Controller
                 }
 
                 // Program ditampilkan jika memiliki target langsung
-                // atau mempunyai Kegiatan yang memenuhi syarat.
+                // atau mempunyai Kegiatan yang memiliki Target Kinerja.
                 if (!$targetProgram && empty($barisKegiatan)) {
                     continue;
                 }
@@ -558,7 +616,7 @@ class LaporanLkkController extends Controller
             'nama' => 'JUMLAH TOTAL',
             'indikator' => '',
             'target_anggaran' => $totalAnggaran['jumlah_total_target_anggaran'] ?? 0,
-            'target_volume' => '',
+            'target_volume' => $totalTargetVolume,
             'realisasi_anggaran' => $totalAnggaran['jumlah_total_realisasi_anggaran'] ?? 0,
             'realisasi_volume' => $totalKoefisien,
             'satuan' => '',
@@ -567,7 +625,11 @@ class LaporanLkkController extends Controller
             'rata_rata_capaian' => $totalRataRata,
         ];
 
-        $catatan = $this->ambilCatatan($tahun, $bulan);
+        $catatan = $this->ambilCatatan(
+            $tahun,
+            $bulan,
+            $bidangId
+        );
 
         $daftarBulan = [
             1 => 'Januari',
@@ -584,10 +646,17 @@ class LaporanLkkController extends Controller
             12 => 'Desember',
         ];
 
+        // Mengambil nama bidang hanya jika filter bidang dipilih.
+        $namaBidang = $bidangId !== null
+            ? Bidang::where('id', $bidangId)->value('nama_bidang')
+            : null;
+
         return array_merge([
             'tahun' => $tahun,
             'bulan' => $bulan,
             'nama_bulan' => $daftarBulan[$bulan],
+
+            'bidang' => $namaBidang,
 
             'kode_bidang_urusan' => '5.03 KEPEGAWAIAN dan 5.04 PENDIDIKAN DAN PELATIHAN',
 
@@ -612,7 +681,10 @@ class LaporanLkkController extends Controller
 
         $laporan = $this->ambilDataLaporan(
             (int) $validated['tahun'],
-            (int) $validated['bulan']
+            (int) $validated['bulan'],
+            isset($validated['bidang_id'])
+                ? (int) $validated['bidang_id']
+                : null
         );
 
         return response()->json([
@@ -630,7 +702,10 @@ class LaporanLkkController extends Controller
 
         $laporan = $this->ambilDataLaporan(
             (int) $validated['tahun'],
-            (int) $validated['bulan']
+            (int) $validated['bulan'],
+            isset($validated['bidang_id'])
+                ? (int) $validated['bidang_id']
+                : null
         );
 
         $pdf = Pdf::loadView(
@@ -640,7 +715,14 @@ class LaporanLkkController extends Controller
 
         $namaBulan = strtoupper($laporan['nama_bulan']);
 
-        $namaFile = 'LKK_BKPSDM_' . $namaBulan . ' ' . $laporan['tahun'] . '.pdf';
+        // Nama bidang ditambahkan jika filter bidang digunakan.
+        $namaBidangFile = !empty($laporan['bidang'])
+            ? strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $laporan['bidang']), '_'))
+            : null;
+
+        $namaFile = 'LKK_BKPSDM'
+            . ($namaBidangFile ? '_' . $namaBidangFile : '')
+            . '_' . $namaBulan . ' ' . $laporan['tahun'] . '.pdf';
 
         return $pdf->download($namaFile);
     }
@@ -654,12 +736,22 @@ class LaporanLkkController extends Controller
 
         $laporan = $this->ambilDataLaporan(
             (int) $validated['tahun'],
-            (int) $validated['bulan']
+            (int) $validated['bulan'],
+            isset($validated['bidang_id'])
+                ? (int) $validated['bidang_id']
+                : null
         );
 
         $namaBulan = strtoupper($laporan['nama_bulan']);
 
-        $namaFile = 'LKK_BKPSDM_' . $namaBulan . ' ' . $laporan['tahun'] . '.xlsx';
+        // Nama bidang ditambahkan jika filter bidang digunakan.
+        $namaBidangFile = !empty($laporan['bidang'])
+            ? strtoupper(trim(preg_replace('/[^A-Za-z0-9]+/', '_', $laporan['bidang']), '_'))
+            : null;
+
+        $namaFile = 'LKK_BKPSDM'
+            . ($namaBidangFile ? '_' . $namaBidangFile : '')
+            . '_' . $namaBulan . ' ' . $laporan['tahun'] . '.xlsx';
 
         return Excel::download(
             new LaporanLkkExport($laporan),

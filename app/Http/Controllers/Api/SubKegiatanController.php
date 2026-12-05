@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\Kegiatan;
 use App\Models\SubKegiatan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SubKegiatanController extends Controller
 {
@@ -20,6 +20,7 @@ class SubKegiatanController extends Controller
             'string' => ':attribute harus berupa teks.',
             'array' => ':attribute harus berupa daftar.',
             'max' => ':attribute maksimal :max karakter.',
+            'unique' => ':attribute sudah digunakan.',
             'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis oleh sistem.',
         ];
     }
@@ -48,8 +49,10 @@ class SubKegiatanController extends Controller
         ];
     }
 
-    private function aturanValidasi(bool $update = false): array
-    {
+    private function aturanValidasi(
+        bool $update = false,
+        ?string $idSubKegiatan = null
+    ): array {
         $awalan = $update ? 'sometimes' : 'required';
 
         return [
@@ -61,9 +64,19 @@ class SubKegiatanController extends Controller
                     'exists:kegiatans,id_kegiatan',
                 ],
 
-            'kode_sub_kegiatan' => [
-                'prohibited',
-            ],
+            'kode_sub_kegiatan' => $update
+                ? [
+                    'sometimes',
+                    'required',
+                    'string',
+                    Rule::unique('sub_kegiatans', 'kode_sub_kegiatan')
+                        ->ignore($idSubKegiatan, 'id_sub_kegiatan'),
+                ]
+                : [
+                    'required',
+                    'string',
+                    Rule::unique('sub_kegiatans', 'kode_sub_kegiatan'),
+                ],
 
             'nama_sub_kegiatan' => [
                 $awalan,
@@ -81,12 +94,19 @@ class SubKegiatanController extends Controller
                 'array',
             ],
 
-            'indikator.nama_indikator' => [
-                $awalan,
-                'required',
-                'string',
-                'max:255',
-            ],
+            'indikator.nama_indikator' => $update
+                ? [
+                    Rule::requiredIf(
+                        fn () => request()->exists('indikator')
+                    ),
+                    'string',
+                    'max:255',
+                ]
+                : [
+                    'required',
+                    'string',
+                    'max:255',
+                ],
 
             'indikator.deskripsi' => [
                 'nullable',
@@ -104,53 +124,6 @@ class SubKegiatanController extends Controller
                 'max:255',
             ],
         ];
-    }
-
-    /**
-     * Membuat kode Sub Kegiatan secara otomatis.
-     * Format: Kode Kegiatan + . + nomor urut empat digit.
-     */
-    private function buatKodeSubKegiatan(string $idKegiatan): string
-    {
-        $kegiatan = Kegiatan::where(
-            'id_kegiatan',
-            $idKegiatan
-        )->lockForUpdate()->firstOrFail();
-
-        $prefix = $kegiatan->kode_kegiatan . '.';
-
-        $subKegiatan = SubKegiatan::where(
-            'id_kegiatan',
-            $idKegiatan
-        )->get(['kode_sub_kegiatan']);
-
-        $nomorTerbesar = 0;
-
-        foreach ($subKegiatan as $data) {
-            $kode = $data->kode_sub_kegiatan;
-
-            if (!str_starts_with($kode, $prefix)) {
-                continue;
-            }
-
-            $nomor = substr($kode, strlen($prefix));
-
-            if (preg_match('/^\d{4}$/', $nomor)) {
-                $nomorTerbesar = max(
-                    $nomorTerbesar,
-                    (int) $nomor
-                );
-            }
-        }
-
-        $nomorBerikutnya = $nomorTerbesar + 1;
-
-        return $prefix . str_pad(
-            (string) $nomorBerikutnya,
-            4,
-            '0',
-            STR_PAD_LEFT
-        );
     }
 
     /**
@@ -199,12 +172,6 @@ class SubKegiatanController extends Controller
             $dataIndikator = $validated['indikator'];
 
             unset($validated['indikator']);
-
-            $kodeSubKegiatan = $this->buatKodeSubKegiatan(
-                $validated['id_kegiatan']
-            );
-
-            $validated['kode_sub_kegiatan'] = $kodeSubKegiatan;
 
             $subKegiatan = SubKegiatan::create($validated);
 
@@ -280,7 +247,7 @@ class SubKegiatanController extends Controller
         }
 
         $validated = $request->validate(
-            $this->aturanValidasi(true),
+            $this->aturanValidasi(true, $subKegiatan->id_sub_kegiatan),
             $this->pesanValidasi(),
             $this->namaAtribut()
         );
@@ -298,8 +265,7 @@ class SubKegiatanController extends Controller
 
             unset(
                 $validated['indikator'],
-                $validated['id_kegiatan'],
-                $validated['kode_sub_kegiatan']
+                $validated['id_kegiatan']
             );
 
             $subKegiatan->update($validated);

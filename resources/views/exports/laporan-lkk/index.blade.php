@@ -14,8 +14,8 @@
 
         {{-- Informasi laporan sebelah kiri dan jumlah sebelah kanan --}}
         <tr>
-            <th colspan="2">KODE BIDANG URUSAN :</th>
-            <th colspan="3">
+            <th>KODE BIDANG URUSAN :</th>
+            <th colspan="4">
                 {{ $laporan['kode_bidang_urusan'] ?? '5.03 KEPEGAWAIAN dan 5.04 PENDIDIKAN DAN PELATIHAN' }}
             </th>
 
@@ -24,8 +24,8 @@
         </tr>
 
         <tr>
-            <th colspan="2">UNIT ORGANISASI :</th>
-            <th colspan="3">
+            <th>UNIT ORGANISASI :</th>
+            <th colspan="4">
                 {{ $laporan['kode_unit_organisasi'] ?? '' }}
                 {{ $laporan['unit_organisasi'] ?? '' }}
             </th>
@@ -35,18 +35,29 @@
         </tr>
 
         <tr>
-            <th colspan="2">LAPORAN CAPAIAN BULAN :</th>
-            <th colspan="3">{{ $laporan['nama_bulan'] ?? '' }}</th>
+            <th>LAPORAN CAPAIAN BULAN :</th>
+            <th colspan="4">{{ $laporan['nama_bulan'] ?? '' }}</th>
 
             <th colspan="2">JUMLAH SUB KEGIATAN</th>
             <th colspan="4">{{ $laporan['jumlah_sub_kegiatan'] ?? 0 }}</th>
         </tr>
 
         <tr>
-            <th colspan="2">RKA/DPA TAHUN ANGGARAN :</th>
-            <th colspan="3">{{ $laporan['tahun'] ?? '' }}</th>
+            <th>RKA/DPA TAHUN ANGGARAN :</th>
+            <th colspan="4">{{ $laporan['tahun'] ?? '' }}</th>
             <th colspan="6"></th>
         </tr>
+
+        {{-- BIDANG DITAMPILKAN HANYA JIKA FILTER BIDANG DIPILIH --}}
+        @if(!empty($laporan['bidang']))
+            <tr>
+                <th>BIDANG :</th>
+                <th colspan="4">{{ $laporan['bidang'] }}</th>
+
+                <th colspan="2"></th>
+                <th colspan="4"></th>
+            </tr>
+        @endif
 
         {{-- Header utama tabel --}}
         <tr>
@@ -69,11 +80,8 @@
             </th>
 
             <th colspan="2">TARGET KINERJA</th>
-
             <th colspan="2">REALISASI KINERJA</th>
-
             <th rowspan="2">SATUAN</th>
-
             <th colspan="2">CAPAIAN KINERJA (%)</th>
 
             <th rowspan="2">
@@ -85,35 +93,12 @@
 
         {{-- Header subkolom --}}
         <tr>
-            <th>
-                ANGGARAN<br>
-                (Rp)
-            </th>
-
-            <th>
-                KOEFISIEN/<br>
-                VOLUME
-            </th>
-
-            <th>
-                ANGGARAN<br>
-                (Rp)
-            </th>
-
-            <th>
-                KOEFISIEN/<br>
-                VOLUME
-            </th>
-
-            <th>
-                ANGGARAN/<br>
-                KEUANGAN
-            </th>
-
-            <th>
-                OUTCOME/<br>
-                OUTPUT
-            </th>
+            <th>ANGGARAN<br>(Rp)</th>
+            <th>KOEFISIEN/<br>VOLUME</th>
+            <th>ANGGARAN<br>(Rp)</th>
+            <th>KOEFISIEN/<br>VOLUME</th>
+            <th>ANGGARAN/<br>KEUANGAN</th>
+            <th>OUTCOME/<br>OUTPUT</th>
         </tr>
 
         {{-- Nomor kolom --}}
@@ -137,7 +122,13 @@
                 <td>{{ $baris['satuan'] ?? '' }}</td>
                 <td>{{ $baris['capaian_anggaran'] ?? '' }}</td>
                 <td>{{ $baris['capaian_outcome'] ?? '' }}</td>
-                <td>{{ $baris['rata_rata_capaian'] ?? '' }}</td>
+
+                {{-- Kolom K hanya menampilkan nilai pada baris total --}}
+                <td>
+                    {{ ($baris['tingkat'] ?? '') === 'total'
+                        ? ($baris['rata_rata_capaian'] ?? '')
+                        : '' }}
+                </td>
             </tr>
         @empty
             <tr>
@@ -153,7 +144,7 @@
 
         <tr>
             <td colspan="11">
-                FAKTOR PENGHAMBAT KEBERHASILAN PENCAPAIAN KINERJA:
+                <strong>FAKTOR PENGHAMBAT KEBERHASILAN PENCAPAIAN KINERJA:</strong>
             </td>
         </tr>
 
@@ -163,7 +154,7 @@
 
         <tr>
             <td colspan="11">
-                UPAYA TINDAK LANJUT YANG TELAH DILAKUKAN PERANGKAT DAERAH:
+                <strong>UPAYA TINDAK LANJUT YANG TELAH DILAKUKAN PERANGKAT DAERAH:</strong>
             </td>
         </tr>
 
@@ -178,7 +169,7 @@
         <tr>
             <td colspan="7"></td>
             <td colspan="4">
-                Singaraja, ................................ {{ $laporan['tahun'] ?? '' }}
+                Singaraja, {{ now()->locale('id')->translatedFormat('d F Y') }}
             </td>
         </tr>
 

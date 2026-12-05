@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Validator;
-use RuntimeException;
 
 class UrusanController extends Controller
 {
@@ -28,7 +27,11 @@ class UrusanController extends Controller
     public function store(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'kode_urusan' => ['prohibited'],
+            'kode_urusan' => [
+                'required',
+                'string',
+                Rule::unique('urusans', 'kode_urusan'),
+            ],
             'nama_urusan' => [
                 'required',
                 'string',
@@ -48,10 +51,8 @@ class UrusanController extends Controller
         }
 
         $urusan = DB::transaction(function () use ($request) {
-            $kodeUrusan = $this->buatKodeUrusan();
-
             $urusan = Urusan::create([
-                'kode_urusan' => $kodeUrusan,
+                'kode_urusan' => $request->kode_urusan,
                 'nama_urusan' => $request->nama_urusan,
                 'deskripsi' => $request->deskripsi,
             ]);
@@ -73,40 +74,6 @@ class UrusanController extends Controller
             'message' => 'Master Urusan berhasil ditambahkan.',
             'data' => $urusan,
         ], 201);
-    }
-
-    private function buatKodeUrusan(): string
-    {
-        $urusanTerakhir = Urusan::query()
-            ->orderByDesc('kode_urusan')
-            ->lockForUpdate()
-            ->first();
-
-        if (!$urusanTerakhir) {
-            throw new RuntimeException(
-                'Kode Urusan awal belum tersedia. Generator perlu dikonfigurasi.'
-            );
-        }
-
-        $bagianKode = explode('.', $urusanTerakhir->kode_urusan);
-        $nomorTerakhir = array_pop($bagianKode);
-
-        if (!ctype_digit($nomorTerakhir)) {
-            throw new RuntimeException(
-                'Format kode Urusan terakhir tidak valid.'
-            );
-        }
-
-        $nomorBerikutnya = str_pad(
-            (string) ((int) $nomorTerakhir + 1),
-            strlen($nomorTerakhir),
-            '0',
-            STR_PAD_LEFT
-        );
-
-        $bagianKode[] = $nomorBerikutnya;
-
-        return implode('.', $bagianKode);
     }
 
     public function show(Request $request, string $urusan)
@@ -138,7 +105,13 @@ class UrusanController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'kode_urusan' => ['prohibited'],
+            'kode_urusan' => [
+                'sometimes',
+                'required',
+                'string',
+                Rule::unique('urusans', 'kode_urusan')
+                    ->ignore($dataUrusan->id_urusan, 'id_urusan'),
+            ],
             'nama_urusan' => [
                 'sometimes',
                 'required',
@@ -164,6 +137,7 @@ class UrusanController extends Controller
 
             $dataUrusan->update(
                 $request->only([
+                    'kode_urusan',
                     'nama_urusan',
                     'deskripsi',
                 ])

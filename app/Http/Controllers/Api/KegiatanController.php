@@ -5,10 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Kegiatan;
-use App\Models\Program;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use Illuminate\Validation\Rule;
 
 class KegiatanController extends Controller
 {
@@ -16,11 +15,13 @@ class KegiatanController extends Controller
     {
         return [
             'required' => ':attribute wajib diisi.',
+            'required_with' => ':attribute wajib diisi.',
             'uuid' => ':attribute harus berupa UUID yang valid.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'string' => ':attribute harus berupa teks.',
             'array' => ':attribute harus berupa daftar.',
             'max' => ':attribute maksimal :max karakter.',
+            'unique' => ':attribute sudah digunakan.',
             'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis atau tidak digunakan pada fitur ini.',
         ];
     }
@@ -49,7 +50,7 @@ class KegiatanController extends Controller
         ];
     }
 
-    private function aturanValidasi(bool $update = false): array
+    private function aturanValidasi(bool $update = false, ?string $idKegiatan = null): array
     {
         $awalan = $update ? 'sometimes' : 'required';
 
@@ -62,7 +63,19 @@ class KegiatanController extends Controller
                     'exists:programs,id_program',
                 ],
 
-            'kode_kegiatan' => ['prohibited'],
+            'kode_kegiatan' => $update
+                ? [
+                    'sometimes',
+                    'required',
+                    'string',
+                    Rule::unique('kegiatans', 'kode_kegiatan')
+                        ->ignore($idKegiatan, 'id_kegiatan'),
+                ]
+                : [
+                    'required',
+                    'string',
+                    Rule::unique('kegiatans', 'kode_kegiatan'),
+                ],
 
             'nama_kegiatan' => [
                 $awalan,
@@ -75,17 +88,29 @@ class KegiatanController extends Controller
                 'string',
             ],
 
-            'indikator' => [
-                $awalan,
-                'array',
-            ],
+            'indikator' => $update
+                ? [
+                    'sometimes',
+                    'array',
+                ]
+                : [
+                    'required',
+                    'array',
+                ],
 
-            'indikator.nama_indikator' => [
-                $awalan,
-                'required',
-                'string',
-                'max:255',
-            ],
+            'indikator.nama_indikator' => $update
+                ? [
+                    Rule::requiredIf(
+                        fn () => request()->exists('indikator')
+                    ),
+                    'string',
+                    'max:255',
+                ]
+                : [
+                    'required',
+                    'string',
+                    'max:255',
+                ],
 
             'indikator.deskripsi' => [
                 'nullable',
@@ -105,52 +130,6 @@ class KegiatanController extends Controller
 
             'status' => ['prohibited'],
         ];
-    }
-
-    private function buatKodeKegiatan(string $idProgram): string
-    {
-        // Mengunci Program agar pembuatan Kegiatan
-        // pada Program yang sama tidak menghasilkan kode duplikat.
-        $program = Program::where('id_program', $idProgram)
-            ->lockForUpdate()
-            ->first();
-
-        if (!$program) {
-            throw new RuntimeException(
-                'Program yang dipilih tidak ditemukan.'
-            );
-        }
-
-        $prefix = $program->kode_program . '.2.';
-
-        $kodeKegiatanTerakhir = Kegiatan::where(
-            'id_program',
-            $idProgram
-        )->pluck('kode_kegiatan');
-
-        $nomorTerbesar = 0;
-
-        foreach ($kodeKegiatanTerakhir as $kode) {
-            if (str_starts_with($kode, $prefix)) {
-                $suffix = substr($kode, strlen($prefix));
-
-                if (ctype_digit($suffix)) {
-                    $nomorTerbesar = max(
-                        $nomorTerbesar,
-                        (int) $suffix
-                    );
-                }
-            }
-        }
-
-        $nomorBerikutnya = $nomorTerbesar + 1;
-
-        return $prefix . str_pad(
-            (string) $nomorBerikutnya,
-            2,
-            '0',
-            STR_PAD_LEFT
-        );
     }
 
     /**
@@ -198,13 +177,7 @@ class KegiatanController extends Controller
         ) {
             $dataIndikator = $validated['indikator'];
 
-            $kodeKegiatan = $this->buatKodeKegiatan(
-                $validated['id_program']
-            );
-
             unset($validated['indikator']);
-
-            $validated['kode_kegiatan'] = $kodeKegiatan;
 
             $kegiatan = Kegiatan::create($validated);
 
@@ -279,7 +252,7 @@ class KegiatanController extends Controller
         }
 
         $validated = $request->validate(
-            $this->aturanValidasi(true),
+            $this->aturanValidasi(true, $kegiatan->id_kegiatan),
             $this->pesanValidasi(),
             $this->namaAtribut()
         );

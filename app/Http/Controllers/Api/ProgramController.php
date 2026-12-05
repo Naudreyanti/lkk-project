@@ -8,7 +8,7 @@ use App\Models\Program;
 use App\Models\Urusan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use Illuminate\Validation\Rule;
 
 class ProgramController extends Controller
 {
@@ -16,6 +16,7 @@ class ProgramController extends Controller
     {
         return [
             'required' => ':attribute wajib diisi.',
+            'required_with' => ':attribute wajib diisi.',
             'integer' => ':attribute harus berupa bilangan bulat.',
             'exists' => ':attribute yang dipilih tidak ditemukan.',
             'string' => ':attribute harus berupa teks.',
@@ -24,6 +25,7 @@ class ProgramController extends Controller
             'max' => ':attribute maksimal :max karakter.',
             'min' => ':attribute minimal :min.',
             'uuid' => ':attribute harus berupa UUID yang valid.',
+            'unique' => ':attribute sudah digunakan.',
             'prohibited' => ':attribute tidak boleh dikirim karena dibuat otomatis atau tidak digunakan pada fitur ini.',
         ];
     }
@@ -57,7 +59,19 @@ class ProgramController extends Controller
                     'exists:urusans,id_urusan',
                 ],
 
-            'kode_program' => ['prohibited'],
+            'kode_program' => $update
+                ? [
+                    'sometimes',
+                    'required',
+                    'string',
+                    Rule::unique('programs', 'kode_program')
+                        ->ignore(request()->route('id'), 'id_program'),
+                ]
+                : [
+                    'required',
+                    'string',
+                    Rule::unique('programs', 'kode_program'),
+                ],
 
             'nama_program' => [
                 $awalan,
@@ -70,17 +84,27 @@ class ProgramController extends Controller
                 'string',
             ],
 
-            'indikator' => [
-                $awalan,
-                'array',
-            ],
+            'indikator' => $update
+                ? [
+                    'sometimes',
+                    'array',
+                ]
+                : [
+                    'required',
+                    'array',
+                ],
 
-            'indikator.nama_indikator' => [
-                $awalan,
-                'required',
-                'string',
-                'max:255',
-            ],
+            'indikator.nama_indikator' => $update
+                ? [
+                    'required_with:indikator',
+                    'string',
+                    'max:255',
+                ]
+                : [
+                    'required',
+                    'string',
+                    'max:255',
+                ],
 
             'indikator.deskripsi' => [
                 'nullable',
@@ -102,50 +126,6 @@ class ProgramController extends Controller
             'status' => ['prohibited'],
             'tahun' => ['prohibited'],
         ];
-    }
-
-    private function buatKodeProgram(string $idUrusan): string
-    {
-        // Mengunci data Urusan agar pembuatan Program
-        // pada Urusan yang sama tidak menghasilkan kode duplikat.
-        $urusan = Urusan::where('id_urusan', $idUrusan)
-            ->lockForUpdate()
-            ->first();
-
-        if (!$urusan) {
-            throw new RuntimeException(
-                'Urusan yang dipilih tidak ditemukan.'
-            );
-        }
-
-        $prefix = $urusan->kode_urusan . '.';
-
-        $kodeProgramTerakhir = Program::where('id_urusan', $idUrusan)
-            ->pluck('kode_program');
-
-        $nomorTerbesar = 0;
-
-        foreach ($kodeProgramTerakhir as $kode) {
-            if (str_starts_with($kode, $prefix)) {
-                $suffix = substr($kode, strlen($prefix));
-
-                if (ctype_digit($suffix)) {
-                    $nomorTerbesar = max(
-                        $nomorTerbesar,
-                        (int) $suffix
-                    );
-                }
-            }
-        }
-
-        $nomorBerikutnya = $nomorTerbesar + 1;
-
-        return $prefix . str_pad(
-            (string) $nomorBerikutnya,
-            2,
-            '0',
-            STR_PAD_LEFT
-        );
     }
 
     public function index(Request $request)
@@ -181,13 +161,7 @@ class ProgramController extends Controller
         ) {
             $dataIndikator = $validated['indikator'];
 
-            $kodeProgram = $this->buatKodeProgram(
-                $validated['id_urusan']
-            );
-
             unset($validated['indikator']);
-
-            $validated['kode_program'] = $kodeProgram;
 
             $program = Program::create($validated);
 

@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\DB;
 
 class CapaianOutcomeController extends Controller
 {
-
     private function validasiFilter(Request $request): array
     {
         return $request->validate([
@@ -23,6 +22,12 @@ class CapaianOutcomeController extends Controller
                 'integer',
                 'between:1,12',
             ],
+            'bidang_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:bidangs,id',
+            ],
         ], [
             'tahun.required' => 'Tahun wajib dipilih.',
             'tahun.integer' => 'Tahun harus berupa angka.',
@@ -31,6 +36,8 @@ class CapaianOutcomeController extends Controller
             'bulan.required' => 'Bulan laporan wajib dipilih.',
             'bulan.integer' => 'Bulan harus berupa angka.',
             'bulan.between' => 'Bulan harus antara 1 sampai 12.',
+            'bidang_id.integer' => 'Format ID Bidang tidak valid.',
+            'bidang_id.exists' => 'Bidang yang dipilih tidak ditemukan.',
         ]);
     }
 
@@ -67,7 +74,8 @@ class CapaianOutcomeController extends Controller
      */
     private function querySubKegiatan(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ) {
         $realisasiPerTarget = $this->queryRealisasiPerTarget(
             $tahun,
@@ -90,13 +98,17 @@ class CapaianOutcomeController extends Controller
                     ->whereNull('indikators.id_program')
                     ->whereNull('indikators.id_kegiatan');
             })
-            ->leftJoin('target_kinerja', function ($join) use ($tahun) {
+            ->leftJoin('target_kinerja', function ($join) use ($tahun, $bidangId) {
                 $join->on(
                     'target_kinerja.id_indikator',
                     '=',
                     'indikators.id_indikator'
                 )
                     ->where('target_kinerja.tahun', '=', $tahun);
+
+                if ($bidangId !== null) {
+                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                }
             })
             ->leftJoinSub(
                 $realisasiPerTarget,
@@ -152,11 +164,13 @@ class CapaianOutcomeController extends Controller
      */
     public function queryKegiatan(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ) {
         $subKegiatan = $this->querySubKegiatan(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         );
 
         return DB::table('kegiatans')
@@ -195,11 +209,13 @@ class CapaianOutcomeController extends Controller
      */
     public function queryProgram(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ) {
         $kegiatan = $this->queryKegiatan(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         );
 
         return DB::table('programs')
@@ -238,11 +254,13 @@ class CapaianOutcomeController extends Controller
      */
     private function queryUrusan(
         int $tahun,
-        int $bulan
+        int $bulan,
+        ?int $bidangId = null
     ) {
         $program = $this->queryProgram(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         );
 
         return DB::table('urusans')
@@ -281,10 +299,14 @@ class CapaianOutcomeController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $data = $this->querySubKegiatan(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         )
             ->orderBy('kode_sub_kegiatan')
             ->get();
@@ -306,10 +328,14 @@ class CapaianOutcomeController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $data = $this->queryKegiatan(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         )
             ->orderBy('kode_kegiatan')
             ->get();
@@ -331,10 +357,14 @@ class CapaianOutcomeController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $data = $this->queryProgram(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         )
             ->orderBy('kode_program')
             ->get();
@@ -356,10 +386,14 @@ class CapaianOutcomeController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $data = $this->queryUrusan(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         )
             ->orderBy('kode_urusan')
             ->get();
@@ -383,10 +417,14 @@ class CapaianOutcomeController extends Controller
 
         $tahun = (int) $validated['tahun'];
         $bulan = (int) $validated['bulan'];
+        $bidangId = isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
 
         $program = $this->queryProgram(
             $tahun,
-            $bulan
+            $bulan,
+            $bidangId
         );
 
         $jumlahTotal = DB::query()

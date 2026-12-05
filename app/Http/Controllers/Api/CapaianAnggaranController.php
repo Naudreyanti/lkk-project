@@ -54,9 +54,32 @@ class CapaianAnggaranController extends Controller
         return (int) $validated['tahun'];
     }
 
+    /**
+     * Validasi filter Bidang.
+     */
+    private function validasiBidang(Request $request): ?int
+    {
+        $validated = $request->validate([
+            'bidang_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:bidangs,id',
+            ],
+        ], [
+            'bidang_id.integer' => 'Format ID Bidang tidak valid.',
+            'bidang_id.exists' => 'Bidang yang dipilih tidak ditemukan.',
+        ]);
+
+        return isset($validated['bidang_id'])
+            ? (int) $validated['bidang_id']
+            : null;
+    }
+
     public function index(Request $request)
     {
         $tahun = $this->validasiTahun($request);
+        $bidangId = $this->validasiBidang($request);
 
         $query = TargetKinerja::with([
             'indikator.subKegiatan.kegiatan.program.urusan',
@@ -70,18 +93,8 @@ class CapaianAnggaranController extends Controller
             })
             ->where('tahun', $tahun);
 
-        if ($request->filled('bidang_id')) {
-            $request->validate([
-                'bidang_id' => [
-                    'integer',
-                    'exists:bidangs,id',
-                ],
-            ], [
-                'bidang_id.integer' => 'Format ID Bidang tidak valid.',
-                'bidang_id.exists' => 'Bidang yang dipilih tidak ditemukan.',
-            ]);
-
-            $query->where('bidang_id', $request->bidang_id);
+        if ($bidangId !== null) {
+            $query->where('bidang_id', $bidangId);
         }
 
         $data = $query
@@ -109,6 +122,7 @@ class CapaianAnggaranController extends Controller
     public function kegiatan(Request $request)
     {
         $tahun = $this->validasiTahun($request);
+        $bidangId = $this->validasiBidang($request);
 
         $data = Kegiatan::query()
             ->leftJoin(
@@ -126,13 +140,17 @@ class CapaianAnggaranController extends Controller
                     ->whereNull('indikators.id_program')
                     ->whereNull('indikators.id_kegiatan');
             })
-            ->leftJoin('target_kinerja', function ($join) use ($tahun) {
+            ->leftJoin('target_kinerja', function ($join) use ($tahun, $bidangId) {
                 $join->on(
                     'target_kinerja.id_indikator',
                     '=',
                     'indikators.id_indikator'
                 )
                     ->where('target_kinerja.tahun', '=', $tahun);
+
+                if ($bidangId !== null) {
+                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                }
             })
             ->select([
                 'kegiatans.id_kegiatan',
@@ -179,6 +197,7 @@ class CapaianAnggaranController extends Controller
     public function program(Request $request)
     {
         $tahun = $this->validasiTahun($request);
+        $bidangId = $this->validasiBidang($request);
 
         $data = Program::query()
             ->leftJoin(
@@ -202,13 +221,17 @@ class CapaianAnggaranController extends Controller
                     ->whereNull('indikators.id_program')
                     ->whereNull('indikators.id_kegiatan');
             })
-            ->leftJoin('target_kinerja', function ($join) use ($tahun) {
+            ->leftJoin('target_kinerja', function ($join) use ($tahun, $bidangId) {
                 $join->on(
                     'target_kinerja.id_indikator',
                     '=',
                     'indikators.id_indikator'
                 )
                     ->where('target_kinerja.tahun', '=', $tahun);
+
+                if ($bidangId !== null) {
+                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                }
             })
             ->select([
                 'programs.id_program',
@@ -249,6 +272,7 @@ class CapaianAnggaranController extends Controller
     public function urusan(Request $request)
     {
         $tahun = $this->validasiTahun($request);
+        $bidangId = $this->validasiBidang($request);
 
         $data = Urusan::query()
             ->leftJoin(
@@ -278,13 +302,17 @@ class CapaianAnggaranController extends Controller
                     ->whereNull('indikators.id_program')
                     ->whereNull('indikators.id_kegiatan');
             })
-            ->leftJoin('target_kinerja', function ($join) use ($tahun) {
+            ->leftJoin('target_kinerja', function ($join) use ($tahun, $bidangId) {
                 $join->on(
                     'target_kinerja.id_indikator',
                     '=',
                     'indikators.id_indikator'
                 )
                     ->where('target_kinerja.tahun', '=', $tahun);
+
+                if ($bidangId !== null) {
+                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                }
             })
             ->select([
                 'urusans.id_urusan',
@@ -331,6 +359,7 @@ class CapaianAnggaranController extends Controller
     public function total(Request $request)
     {
         $tahun = $this->validasiTahun($request);
+        $bidangId = $this->validasiBidang($request);
 
         $programQuery = Program::query()
             ->leftJoin(
@@ -354,13 +383,17 @@ class CapaianAnggaranController extends Controller
                     ->whereNull('indikators.id_program')
                     ->whereNull('indikators.id_kegiatan');
             })
-            ->leftJoin('target_kinerja', function ($join) use ($tahun) {
+            ->leftJoin('target_kinerja', function ($join) use ($tahun, $bidangId) {
                 $join->on(
                     'target_kinerja.id_indikator',
                     '=',
                     'indikators.id_indikator'
                 )
                     ->where('target_kinerja.tahun', '=', $tahun);
+
+                if ($bidangId !== null) {
+                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                }
             })
             ->select('programs.id_program')
             ->selectRaw(
