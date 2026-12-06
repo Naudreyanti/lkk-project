@@ -38,6 +38,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 
+    // EDIT PROFIL
+    Route::put('/me', [AuthController::class, 'updateProfile']);
+
     // REALISASI TARGET BULANAN
     // Super Admin dan Admin Bidang dapat mengakses.
     // Pembatasan role dan bidang diperiksa di controller.

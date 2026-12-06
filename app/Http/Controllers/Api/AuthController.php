@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -85,6 +88,100 @@ class AuthController extends Controller
 
         return response()->json([
             'message' => 'Profil berhasil diambil.',
+            'data' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'nip' => $user->nip,
+                'email' => $user->email,
+                'role' => $user->role,
+                'bidang' => $user->bidang,
+                'status_akun' => $user->status_akun,
+            ],
+        ]);
+    }
+
+    // MEMPERBARUI PROFIL PENGGUNA YANG SEDANG LOGIN
+
+    public function updateProfile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        if (!in_array($user->role, ['super_admin', 'admin_bidang'], true)) {
+            return response()->json([
+                'message' => 'Kamu tidak memiliki akses untuk mengubah profil.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'name' => [
+                'sometimes',
+                'required',
+                'string',
+                'max:255',
+            ],
+            'nip' => [
+                'sometimes',
+                'required',
+                'string',
+                'regex:/^[0-9]{18}$/',
+                Rule::unique('users', 'nip')->ignore($user->id),
+            ],
+            'email' => [
+                'sometimes',
+                'required',
+                'email',
+                'max:255',
+                Rule::unique('users', 'email')->ignore($user->id),
+            ],
+        ], [
+            'required' => ':attribute wajib diisi.',
+            'string' => ':attribute harus berupa teks.',
+            'max' => ':attribute maksimal :max karakter.',
+            'regex' => 'NIP harus terdiri dari tepat 18 digit angka.',
+            'email' => 'Email harus menggunakan format yang valid.',
+            'unique' => ':attribute sudah digunakan oleh pengguna lain.',
+        ], [
+            'name' => 'Nama Lengkap',
+            'nip' => 'NIP',
+            'email' => 'Email',
+        ]);
+
+        if (empty($validated)) {
+            return response()->json([
+                'message' => 'Tidak ada data profil yang dikirim untuk diperbarui.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($user, $validated) {
+            // Field yang boleh dicatat ke Audit Log.
+            // NIP sengaja tidak dimasukkan.
+            $fieldAudit = array_intersect(
+                array_keys($validated),
+                ['name', 'email']
+            );
+
+            $sebelum = $user->only($fieldAudit);
+
+            $user->fill($validated);
+            $user->save();
+
+            $sesudah = $user->only($fieldAudit);
+
+            AuditLog::create([
+                'user_id' => $user->id,
+                'aktivitas' => 'Ubah Profil',
+                'nama_tabel' => 'users',
+                'id_data' => (string) $user->id,
+                'data_sebelum' => $sebelum,
+                'data_sesudah' => $sesudah,
+                'keterangan' => 'Pengguna memperbarui profil miliknya sendiri.',
+            ]);
+        });
+
+        $user->refresh()->load('bidang:id,nama_bidang');
+
+        return response()->json([
+            'message' => 'Profil berhasil diperbarui.',
             'data' => [
                 'id' => $user->id,
                 'name' => $user->name,
