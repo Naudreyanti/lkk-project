@@ -137,10 +137,11 @@ class PeriodeController extends Controller
                     'integer',
                     'between:1,12',
                 ],
-                // Tertutup tetap dapat difilter untuk membaca data lama.
+  
+                // Filter hanya menerima status Terbuka dan Terkunci.
                 'status' => [
                     'sometimes',
-                    Rule::in(['Terbuka', 'Terkunci', 'Tertutup']),
+                    Rule::in(['Terbuka', 'Terkunci']),
                 ],
             ],
             $this->pesanValidasi(),
