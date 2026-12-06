@@ -55,6 +55,6 @@ class Realisasi extends Model
             User::class,
             'id_penginput',
             'id'
-        );
+        )->withTrashed();
     }
 }

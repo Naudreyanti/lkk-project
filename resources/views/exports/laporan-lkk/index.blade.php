@@ -14,9 +14,9 @@
 
         {{-- Informasi laporan sebelah kiri dan jumlah sebelah kanan --}}
         <tr>
-            <th>KODE BIDANG URUSAN :</th>
+            <th>KODE BIDANG URUSAN</th>
             <th colspan="4">
-                {{ $laporan['kode_bidang_urusan'] ?? '5.03 KEPEGAWAIAN dan 5.04 PENDIDIKAN DAN PELATIHAN' }}
+                : {{ $laporan['kode_bidang_urusan'] ?? '5.03 KEPEGAWAIAN dan 5.04 PENDIDIKAN DAN PELATIHAN' }}
             </th>
 
             <th colspan="2">JUMLAH PROGRAM</th>
@@ -24,9 +24,9 @@
         </tr>
 
         <tr>
-            <th>UNIT ORGANISASI :</th>
+            <th>UNIT ORGANISASI</th>
             <th colspan="4">
-                {{ $laporan['kode_unit_organisasi'] ?? '' }}
+                : {{ $laporan['kode_unit_organisasi'] ?? '' }}
                 {{ $laporan['unit_organisasi'] ?? '' }}
             </th>
 
@@ -35,24 +35,24 @@
         </tr>
 
         <tr>
-            <th>LAPORAN CAPAIAN BULAN :</th>
-            <th colspan="4">{{ $laporan['nama_bulan'] ?? '' }}</th>
+            <th>LAPORAN CAPAIAN BULAN</th>
+            <th colspan="4">: {{ $laporan['nama_bulan'] ?? '' }}</th>
 
             <th colspan="2">JUMLAH SUB KEGIATAN</th>
             <th colspan="4">{{ $laporan['jumlah_sub_kegiatan'] ?? 0 }}</th>
         </tr>
 
         <tr>
-            <th>RKA/DPA TAHUN ANGGARAN :</th>
-            <th colspan="4">{{ $laporan['tahun'] ?? '' }}</th>
+            <th>RKA/DPA TAHUN ANGGARAN</th>
+            <th colspan="4">: {{ $laporan['tahun'] ?? '' }}</th>
             <th colspan="6"></th>
         </tr>
 
         {{-- BIDANG DITAMPILKAN HANYA JIKA FILTER BIDANG DIPILIH --}}
         @if(!empty($laporan['bidang']))
             <tr>
-                <th>BIDANG :</th>
-                <th colspan="4">{{ $laporan['bidang'] }}</th>
+                <th>BIDANG</th>
+                <th colspan="4">: {{ $laporan['bidang'] }}</th>
 
                 <th colspan="2"></th>
                 <th colspan="4"></th>
@@ -166,6 +166,7 @@
             <td colspan="11"></td>
         </tr>
 
+        {{-- Tanggal TTD tetap otomatis mengikuti tanggal download --}}
         <tr>
             <td colspan="7"></td>
             <td colspan="4">
@@ -177,7 +178,15 @@
             <td colspan="7"></td>
             <td colspan="4">
                 Kepala Badan Kepegawaian dan Pengembangan SDM
+                <br>
+                Kabupaten Buleleng
             </td>
+        </tr>
+
+        {{-- Ruang kosong untuk tanda tangan manual: 3 baris --}}
+        <tr>
+            <td colspan="7"></td>
+            <td colspan="4"></td>
         </tr>
 
         <tr>

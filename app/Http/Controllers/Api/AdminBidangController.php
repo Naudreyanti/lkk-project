@@ -423,4 +423,55 @@ class AdminBidangController extends Controller
             'data' => $admin->load('bidang:id,nama_bidang'),
         ]);
     }
+
+    // MENGHAPUS ADMIN BIDANG MENGGUNAKAN SOFT DELETE
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        DB::transaction(function () use ($id, $request) {
+            $admin = User::query()
+                ->where('role', 'admin_bidang')
+                ->with('bidang:id,nama_bidang')
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $namaBidang = $this->namaBidang($admin);
+
+            $sebelum = $admin->only([
+                'id',
+                'name',
+                'email',
+                'role',
+                'bidang_id',
+                'status_akun',
+            ]);
+
+            // Mencabut seluruh token login Admin Bidang.
+            $admin->tokens()->delete();
+
+            // Soft Delete: akun tidak dihapus secara permanen.
+            $admin->delete();
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'aktivitas' => 'Hapus Admin Bidang',
+                'nama_tabel' => 'users',
+                'id_data' => (string) $admin->id,
+                'data_sebelum' => $sebelum,
+                'data_sesudah' => [
+                    'id' => $admin->id,
+                    'name' => $admin->name,
+                    'email' => $admin->email,
+                    'role' => $admin->role,
+                    'bidang_id' => $admin->bidang_id,
+                    'deleted_at' => $admin->deleted_at,
+                ],
+                'keterangan' => "Menghapus akun Admin Bidang {$namaBidang} menggunakan Soft Delete. Data Realisasi dan riwayat Audit Log tetap dipertahankan.",
+            ]);
+        });
+
+        return response()->json([
+            'message' => 'Akun Admin Bidang berhasil dihapus. Data Realisasi dan riwayat Audit Log tetap dipertahankan.',
+        ]);
+    }
 }

@@ -99,6 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/target-kinerja', [TargetKinerjaController::class, 'store']);
         Route::put('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'update']);
         Route::patch('/target-kinerja/{target_kinerja}/status', [TargetKinerjaController::class, 'ubahStatus']);
+        Route::delete('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'destroy']);
 
         // REALISASI KINERJA
         Route::get('/realisasi', [RealisasiController::class, 'index']);
@@ -141,28 +142,28 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // PERIODE
         Route::get('/periode', [PeriodeController::class, 'index']);
-        Route::post('/periode', [PeriodeController::class, 'store']);
         Route::get('/periode/{id}', [PeriodeController::class, 'show']);
         Route::put('/periode/{id}', [PeriodeController::class, 'update']);
         Route::patch('/periode/{id}', [PeriodeController::class, 'update']);
-        Route::delete('/periode/{id}', [PeriodeController::class, 'destroy']);
     });
 
     // ADMIN BIDANG
-    Route::middleware('role:admin_bidang')->prefix('admin-bidang')->group(function () {
+    Route::middleware(['role:admin_bidang', 'akun.aktif'])
+        ->prefix('admin-bidang')
+        ->group(function () {
 
-        // TARGET KINERJA
-        Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
-        Route::get('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'show']);
+            // TARGET KINERJA
+            Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
+            Route::get('/target-kinerja/{target_kinerja}', [TargetKinerjaController::class, 'show']);
 
-        // REALISASI KINERJA
-        Route::get('/realisasi', [RealisasiController::class, 'index']);
-        Route::post('/realisasi', [RealisasiController::class, 'store']);
-        Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
+            // REALISASI KINERJA
+            Route::get('/realisasi', [RealisasiController::class, 'index']);
+            Route::post('/realisasi', [RealisasiController::class, 'store']);
+            Route::put('/realisasi/{realisasi}', [RealisasiController::class, 'update']);
 
-        // PERIODE
-        Route::get('/periode', [PeriodeController::class, 'index']);
-    });
+            // PERIODE
+            Route::get('/periode', [PeriodeController::class, 'index']);
+        });
 
     // AUDIT LOG - KHUSUS SUPER ADMIN
     Route::get('/audit-log', [AuditLogController::class, 'index'])

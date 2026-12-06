@@ -8,7 +8,6 @@ use App\Models\Periode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
 use Illuminate\Validation\Rule;
 
 class PeriodeController extends Controller
@@ -31,7 +30,6 @@ class PeriodeController extends Controller
         return [
             'tahun' => 'Tahun',
             'bulan' => 'Bulan',
-            'nama_periode' => 'Nama Periode',
             'status' => 'Status Periode',
         ];
     }
@@ -39,6 +37,67 @@ class PeriodeController extends Controller
     private function isSuperAdmin(): bool
     {
         return Auth::user()?->role === 'super_admin';
+    }
+
+    private function tahunYangDiizinkan(): array
+    {
+        $tahunSekarang = now()->year;
+
+        return [
+            $tahunSekarang,
+            $tahunSekarang - 1,
+        ];
+    }
+
+    private function namaBulan(int $bulan): string
+    {
+        $namaBulan = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        return $namaBulan[$bulan];
+    }
+
+    /**
+     * Memastikan 12 periode untuk tahun berjalan tersedia.
+     *
+     * Periode yang sudah ada tidak akan dibuat ulang,
+     * diubah statusnya, atau ditimpa datanya.
+     *
+     * Periode baru otomatis berstatus Terkunci.
+     */
+    private function pastikanPeriodeTahunBerjalan(): void
+    {
+        $tahunSekarang = now()->year;
+
+        DB::transaction(function () use ($tahunSekarang) {
+            for ($bulan = 1; $bulan <= 12; $bulan++) {
+                Periode::firstOrCreate(
+                    [
+                        'tahun' => $tahunSekarang,
+                        'bulan' => $bulan,
+                    ],
+                    [
+                        'nama_periode' => $this->namaBulan($bulan),
+                        'status' => 'Terkunci',
+                        'opened_at' => null,
+                        'locked_at' => now(),
+                        'locked_by' => null,
+                    ]
+                );
+            }
+        });
     }
 
     private function catatAudit(
@@ -60,48 +119,53 @@ class PeriodeController extends Controller
         ]);
     }
 
-    private function duplikatPeriode(QueryException $exception): bool
-    {
-        $sqlState = $exception->errorInfo[0] ?? null;
-        $kodeError = $exception->errorInfo[1] ?? null;
-
-        return ($sqlState === '23000' && $kodeError === 1062)
-            || $sqlState === '23505';
-    }
-
-    private function responsDuplikat()
-    {
-        return response()->json([
-            'message' => 'Periode untuk tahun dan bulan tersebut sudah tersedia.',
-            'errors' => [
-                'bulan' => [
-                    'Kombinasi tahun dan bulan tidak boleh duplikat.',
-                ],
-            ],
-        ], 422);
-    }
-
     // GET: Daftar periode.
     public function index(Request $request)
     {
-        $query = Periode::query();
+        // Otomatis memastikan periode tahun berjalan tersedia.
+        $this->pastikanPeriodeTahunBerjalan();
 
-        if ($request->filled('tahun')) {
-            $query->where('tahun', $request->tahun);
+        $validated = $request->validate(
+            [
+                'tahun' => [
+                    'sometimes',
+                    'integer',
+                    Rule::in($this->tahunYangDiizinkan()),
+                ],
+                'bulan' => [
+                    'sometimes',
+                    'integer',
+                    'between:1,12',
+                ],
+                // Tertutup tetap dapat difilter untuk membaca data lama.
+                'status' => [
+                    'sometimes',
+                    Rule::in(['Terbuka', 'Terkunci', 'Tertutup']),
+                ],
+            ],
+            $this->pesanValidasi(),
+            $this->namaAtribut()
+        );
+
+        $query = Periode::query()
+            ->whereIn('tahun', $this->tahunYangDiizinkan());
+
+        if (isset($validated['tahun'])) {
+            $query->where('tahun', $validated['tahun']);
         }
 
-        if ($request->filled('bulan')) {
-            $query->where('bulan', $request->bulan);
+        if (isset($validated['bulan'])) {
+            $query->where('bulan', $validated['bulan']);
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
+        if (isset($validated['status'])) {
+            $query->where('status', $validated['status']);
         }
 
         $data = $query
             ->orderByDesc('tahun')
             ->orderByDesc('bulan')
-            ->paginate(20);
+            ->paginate(24);
 
         return response()->json([
             'message' => 'Data periode berhasil diambil.',
@@ -109,71 +173,17 @@ class PeriodeController extends Controller
         ]);
     }
 
-    // POST: Tambah periode.
-    public function store(Request $request)
-    {
-        if (!$this->isSuperAdmin()) {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat menambahkan periode.',
-            ], 403);
-        }
-
-        $validated = $request->validate(
-            [
-                'tahun' => ['required', 'integer', 'min:2000', 'max:2100'],
-                'bulan' => ['required', 'integer', 'between:1,12'],
-                'nama_periode' => ['required', 'string', 'max:255'],
-                'status' => [
-                    'sometimes',
-                    Rule::in(['Terbuka', 'Tertutup', 'Terkunci']),
-                ],
-            ],
-            $this->pesanValidasi(),
-            $this->namaAtribut()
-        );
-
-        try {
-            $periode = DB::transaction(function () use ($validated) {
-                $status = $validated['status'] ?? 'Terbuka';
-
-                $periode = Periode::create([
-                    'tahun' => $validated['tahun'],
-                    'bulan' => $validated['bulan'],
-                    'nama_periode' => $validated['nama_periode'],
-                    'status' => $status,
-                    'opened_at' => $status === 'Terbuka' ? now() : null,
-                    'locked_at' => $status === 'Terkunci' ? now() : null,
-                    'locked_by' => $status === 'Terkunci' ? Auth::id() : null,
-                ]);
-
-                $this->catatAudit(
-                    'CREATE',
-                    $periode->id_periode,
-                    null,
-                    $periode->toArray(),
-                    'Menambahkan periode ' . $periode->nama_periode
-                );
-
-                return $periode;
-            });
-        } catch (QueryException $exception) {
-            if ($this->duplikatPeriode($exception)) {
-                return $this->responsDuplikat();
-            }
-
-            throw $exception;
-        }
-
-        return response()->json([
-            'message' => 'Periode berhasil ditambahkan.',
-            'data' => $periode,
-        ], 201);
-    }
-
     // GET: Detail periode.
     public function show(string $id)
     {
-        $periode = Periode::find($id);
+        // Memastikan periode tahun berjalan tersedia
+        // meskipun endpoint detail diakses secara langsung.
+        $this->pastikanPeriodeTahunBerjalan();
+
+        $periode = Periode::whereIn(
+            'tahun',
+            $this->tahunYangDiizinkan()
+        )->find($id);
 
         if (!$periode) {
             return response()->json([
@@ -187,164 +197,32 @@ class PeriodeController extends Controller
         ]);
     }
 
-    // PUT/PATCH: Ubah identitas atau status periode.
+    // PUT/PATCH: Ubah status periode.
     public function update(Request $request, string $id)
     {
         if (!$this->isSuperAdmin()) {
             return response()->json([
-                'message' => 'Hanya Super Admin yang dapat mengubah periode.',
+                'message' => 'Hanya Super Admin yang dapat mengubah status periode.',
             ], 403);
         }
 
         $validated = $request->validate(
             [
-                'tahun' => [
-                    'sometimes',
-                    'required',
-                    'integer',
-                    'min:2000',
-                    'max:2100',
-                ],
-                'bulan' => [
-                    'sometimes',
-                    'required',
-                    'integer',
-                    'between:1,12',
-                ],
-                'nama_periode' => [
-                    'sometimes',
-                    'required',
-                    'string',
-                    'max:255',
-                ],
                 'status' => [
-                    'sometimes',
                     'required',
-                    Rule::in(['Terbuka', 'Tertutup', 'Terkunci']),
+                    Rule::in(['Terbuka', 'Terkunci']),
                 ],
             ],
             $this->pesanValidasi(),
             $this->namaAtribut()
         );
 
-        if (empty($validated)) {
-            return response()->json([
-                'message' => 'Tidak ada data yang dikirim untuk diperbarui.',
-            ], 422);
-        }
-
-        $identitasDiubah =
-            array_key_exists('tahun', $validated) ||
-            array_key_exists('bulan', $validated) ||
-            array_key_exists('nama_periode', $validated);
-
-        try {
-            $hasil = DB::transaction(function () use (
-                $id,
-                $validated,
-                $identitasDiubah
-            ) {
-                $periode = Periode::where('id_periode', $id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (!$periode) {
-                    return null;
-                }
-
-                if (
-                    $identitasDiubah &&
-                    $periode->realisasi()->exists()
-                ) {
-                    return response()->json([
-                        'message' => 'Identitas periode tidak dapat diubah karena sudah memiliki data Realisasi.',
-                    ], 422);
-                }
-
-                $tahun = $validated['tahun'] ?? $periode->tahun;
-                $bulan = $validated['bulan'] ?? $periode->bulan;
-
-                $duplikat = Periode::where('tahun', $tahun)
-                    ->where('bulan', $bulan)
-                    ->where('id_periode', '!=', $periode->id_periode)
-                    ->exists();
-
-                if ($duplikat) {
-                    return $this->responsDuplikat();
-                }
-
-                $dataSebelum = $periode->toArray();
-                $statusBaru = $validated['status'] ?? $periode->status;
-
-                if (
-                    $statusBaru === 'Terbuka' &&
-                    $periode->status !== 'Terbuka'
-                ) {
-                    $validated['opened_at'] = now();
-                    $validated['locked_at'] = null;
-                    $validated['locked_by'] = null;
-                } elseif (
-                    $statusBaru === 'Terkunci' &&
-                    $periode->status !== 'Terkunci'
-                ) {
-                    $validated['locked_at'] = now();
-                    $validated['locked_by'] = Auth::id();
-                } elseif (
-                    $statusBaru === 'Tertutup' &&
-                    $periode->status !== 'Tertutup'
-                ) {
-                    $validated['locked_at'] = null;
-                    $validated['locked_by'] = null;
-                }
-
-                $periode->update($validated);
-                $periode->refresh();
-
-                $this->catatAudit(
-                    'UPDATE',
-                    $periode->id_periode,
-                    $dataSebelum,
-                    $periode->toArray(),
-                    'Memperbarui periode ' . $periode->nama_periode
-                );
-
-                return $periode;
-            });
-        } catch (QueryException $exception) {
-            if ($this->duplikatPeriode($exception)) {
-                return $this->responsDuplikat();
-            }
-
-            throw $exception;
-        }
-
-        if ($hasil === null) {
-            return response()->json([
-                'message' => 'Data periode tidak ditemukan.',
-            ], 404);
-        }
-
-        if ($hasil instanceof \Illuminate\Http\JsonResponse) {
-            return $hasil;
-        }
-
-        return response()->json([
-            'message' => 'Periode berhasil diperbarui.',
-            'data' => $hasil,
-        ]);
-    }
-
-    // DELETE: Hapus periode.
-    public function destroy(string $id)
-    {
-        if (!$this->isSuperAdmin()) {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat menghapus periode.',
-            ], 403);
-        }
-
-        $hasil = DB::transaction(function () use ($id) {
-            $periode = Periode::where('id_periode', $id)
+        $hasil = DB::transaction(function () use ($id, $validated) {
+            $periode = Periode::whereIn(
+                'tahun',
+                $this->tahunYangDiizinkan()
+            )
+                ->where('id_periode', $id)
                 ->lockForUpdate()
                 ->first();
 
@@ -352,25 +230,46 @@ class PeriodeController extends Controller
                 return null;
             }
 
-            if ($periode->realisasi()->exists()) {
-                return response()->json([
-                    'message' => 'Periode tidak dapat dihapus karena sudah memiliki data Realisasi.',
-                ], 422);
+            $statusBaru = $validated['status'];
+
+            // Tidak perlu memperbarui atau membuat Audit Log jika status sama.
+            if ($periode->status === $statusBaru) {
+                return [
+                    'periode' => $periode,
+                    'berubah' => false,
+                ];
             }
 
             $dataSebelum = $periode->toArray();
 
+            if ($statusBaru === 'Terbuka') {
+                $periode->opened_at = now();
+                $periode->locked_at = null;
+                $periode->locked_by = null;
+            } elseif ($statusBaru === 'Terkunci') {
+                $periode->locked_at = now();
+                $periode->locked_by = Auth::id();
+            }
+
+            $periode->status = $statusBaru;
+            $periode->save();
+            $periode->refresh();
+
             $this->catatAudit(
-                'DELETE',
+                'UPDATE',
                 $periode->id_periode,
                 $dataSebelum,
-                null,
-                'Menghapus periode ' . $periode->nama_periode
+                $periode->toArray(),
+                'Mengubah status periode '
+                    . $periode->nama_periode
+                    . ' menjadi '
+                    . $statusBaru
             );
 
-            $periode->delete();
-
-            return true;
+            return [
+                'periode' => $periode,
+                'berubah' => true,
+            ];
         });
 
         if ($hasil === null) {
@@ -379,12 +278,11 @@ class PeriodeController extends Controller
             ], 404);
         }
 
-        if ($hasil instanceof \Illuminate\Http\JsonResponse) {
-            return $hasil;
-        }
-
         return response()->json([
-            'message' => 'Periode berhasil dihapus.',
+            'message' => $hasil['berubah']
+                ? 'Status periode berhasil diperbarui.'
+                : 'Status periode sudah sesuai.',
+            'data' => $hasil['periode'],
         ]);
     }
 }

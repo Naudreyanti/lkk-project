@@ -176,10 +176,28 @@
         }
 
         .ttd td {
-            text-align: center;
+            text-align: left;
             vertical-align: top;
             padding: 4px;
             color: #000000;
+        }
+
+        /* Ruang kosong untuk tanda tangan manual */
+        .ruang-ttd {
+            height: 72pt;
+        }
+
+        /* Garis tanda tangan dan NIP sejajar */
+        .garis-ttd {
+            width: 65%;
+            height: 1px;
+            border-bottom: 1px dotted #000000;
+        }
+
+        .nip-ttd {
+            width: 65%;
+            margin-top: 4px;
+            text-align: left;
         }
 
         .hindari-potong {
@@ -465,14 +483,23 @@
     <table class="ttd">
         <tr>
             <td width="55%"></td>
+
             <td width="45%">
                 Singaraja, {{ now()->locale('id')->translatedFormat('d F Y') }}
+
                 <br><br>
+
                 Kepala Badan Kepegawaian dan Pengembangan SDM
-                <br><br><br><br>
-                ...................................................
                 <br>
-                NIP. ..............................................
+                Kabupaten Buleleng
+
+                <div class="ruang-ttd"></div>
+
+                <div class="garis-ttd"></div>
+
+                <div class="nip-ttd">
+                    NIP. ..............................................
+                </div>
             </td>
         </tr>
     </table>

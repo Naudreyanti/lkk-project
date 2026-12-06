@@ -58,6 +58,23 @@ class LaporanLkkExport implements FromView, WithEvents
 
                 /*
                 |--------------------------------------------------------------------------
+                | Posisi tanda tangan
+                |--------------------------------------------------------------------------
+                */
+
+                $barisTanggalTtd = $barisJudulUpaya + 3;
+                $barisJabatanTtd = $barisJudulUpaya + 4;
+
+                // Tiga baris kosong untuk ruang tanda tangan.
+                $barisRuangTtdAwal = $barisJudulUpaya + 5;
+                $barisRuangTtdAkhir = $barisJudulUpaya + 7;
+
+                // Baris garis tanda tangan dan NIP.
+                $barisNamaTtd = $barisJudulUpaya + 8;
+                $barisNipTtd = $barisJudulUpaya + 9;
+
+                /*
+                |--------------------------------------------------------------------------
                 | Palet warna resmi
                 |--------------------------------------------------------------------------
                 */
@@ -77,7 +94,7 @@ class LaporanLkkExport implements FromView, WithEvents
                 */
 
                 $lebarKolom = [
-                    'A' => 23,
+                    'A' => 34,
                     'B' => 42,
                     'C' => 40,
                     'D' => 20,
@@ -153,19 +170,19 @@ class LaporanLkkExport implements FromView, WithEvents
 
                 $barisAkhirInformasi = 6 + $offset;
 
-                // Label informasi dibuat tebal.
+                // Label informasi dibuat tebal dan rata kiri.
+                // Titik dua sudah ditambahkan melalui Blade.
                 $sheet->getStyle("A3:A{$barisAkhirInformasi}")
                     ->getFont()
                     ->setBold(true);
 
-                // Label dan nilai informasi dibuat rata kiri.
-                $sheet->getStyle("A3:E{$barisAkhirInformasi}")
+                $sheet->getStyle("A3:A{$barisAkhirInformasi}")
                     ->getAlignment()
                     ->setHorizontal('left')
                     ->setVertical('center')
-                    ->setWrapText(true);
+                    ->setWrapText(false);
 
-                // Nilai informasi dimulai dari kolom B.
+                // Nilai informasi dibuat rata kiri.
                 $sheet->getStyle("B3:E{$barisAkhirInformasi}")
                     ->getAlignment()
                     ->setHorizontal('left')
@@ -577,6 +594,29 @@ class LaporanLkkExport implements FromView, WithEvents
                 )
                     ->getFont()
                     ->setBold(true);
+
+                /*
+                |--------------------------------------------------------------------------
+                | Ruang tanda tangan
+                |--------------------------------------------------------------------------
+                */
+
+                // Tanggal dan jabatan.
+                $sheet->getRowDimension($barisTanggalTtd)->setRowHeight(22);
+                $sheet->getRowDimension($barisJabatanTtd)->setRowHeight(30);
+
+                // Tiga baris kosong untuk ruang tanda tangan manual.
+                for (
+                    $baris = $barisRuangTtdAwal;
+                    $baris <= $barisRuangTtdAkhir;
+                    $baris++
+                ) {
+                    $sheet->getRowDimension($baris)->setRowHeight(24);
+                }
+
+                // Nama dan NIP.
+                $sheet->getRowDimension($barisNamaTtd)->setRowHeight(22);
+                $sheet->getRowDimension($barisNipTtd)->setRowHeight(22);
 
                 /*
                 |--------------------------------------------------------------------------
