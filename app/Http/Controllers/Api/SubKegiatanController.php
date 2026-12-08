@@ -302,7 +302,7 @@ class SubKegiatanController extends Controller
     }
 
     /**
-     * Master Data Sub Kegiatan tidak dapat dihapus melalui API.
+     * Menghapus Sub Kegiatan beserta Indikator menggunakan Soft Delete.
      */
     public function destroy(Request $request, string $id)
     {
@@ -312,7 +312,7 @@ class SubKegiatanController extends Controller
             ], 403);
         }
 
-        $subKegiatan = SubKegiatan::find($id);
+        $subKegiatan = SubKegiatan::with('indikator')->find($id);
 
         if (!$subKegiatan) {
             return response()->json([
@@ -320,8 +320,53 @@ class SubKegiatanController extends Controller
             ], 404);
         }
 
+        $berhasilDihapus = DB::transaction(function () use (
+            $subKegiatan,
+            $request
+        ) {
+            $subKegiatan->load($this->relasiSubKegiatan());
+
+            $sebelum = $subKegiatan->toArray();
+
+            $indikator = $subKegiatan->indikator;
+
+            if (
+                $indikator &&
+                DB::table('target_kinerja')
+                    ->where('id_indikator', $indikator->id_indikator)
+                    ->exists()
+            ) {
+                return false;
+            }
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'aktivitas' => 'DELETE',
+                'nama_tabel' => 'sub_kegiatans',
+                'id_data' => $subKegiatan->id_sub_kegiatan,
+                'data_sebelum' => $sebelum,
+                'data_sesudah' => null,
+                'waktu_aktivitas' => now(),
+                'keterangan' => 'Menghapus Sub Kegiatan beserta Indikator menggunakan Soft Delete.',
+            ]);
+
+            if ($indikator) {
+                $indikator->delete();
+            }
+
+            $subKegiatan->delete();
+
+            return true;
+        });
+
+        if (!$berhasilDihapus) {
+            return response()->json([
+                'message' => 'Sub Kegiatan tidak dapat dihapus karena Indikator sudah digunakan pada Target Kinerja.',
+            ], 422);
+        }
+
         return response()->json([
-            'message' => 'Master Data Sub Kegiatan tidak dapat dihapus agar tetap tersedia untuk penggunaan lintas tahun.',
-        ], 422);
+            'message' => 'Sub Kegiatan beserta Indikator berhasil dihapus.',
+        ]);
     }
 }

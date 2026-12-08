@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Kegiatan;
+use App\Models\SubKegiatan;
+use App\Models\Indikator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -304,7 +306,7 @@ class KegiatanController extends Controller
     }
 
     /**
-     * Master Data Kegiatan tidak dapat dihapus melalui API.
+     * Menghapus kegiatan beserta seluruh data turunannya menggunakan Soft Delete.
      */
     public function destroy(Request $request, string $id)
     {
@@ -322,8 +324,77 @@ class KegiatanController extends Controller
             ], 404);
         }
 
+        $berhasilDihapus = DB::transaction(function () use (
+            $request,
+            $kegiatan
+        ) {
+            // Ambil seluruh Sub Kegiatan di bawah Kegiatan.
+            $subKegiatanIds = SubKegiatan::where(
+                'id_kegiatan',
+                $kegiatan->id_kegiatan
+            )->pluck('id_sub_kegiatan');
+
+            // Ambil Indikator yang terhubung langsung ke Kegiatan
+            // maupun ke seluruh Sub Kegiatan turunannya.
+            $indikators = Indikator::where(function ($query) use (
+                $kegiatan,
+                $subKegiatanIds
+            ) {
+                $query->where('id_kegiatan', $kegiatan->id_kegiatan)
+                    ->orWhereIn('id_sub_kegiatan', $subKegiatanIds);
+            })->get();
+
+            $indikatorIds = $indikators->pluck('id_indikator');
+
+            // Lindungi seluruh Target Kinerja yang menggunakan Indikator.
+            $adaTargetKinerja = DB::table('target_kinerja')
+                ->whereIn('id_indikator', $indikatorIds)
+                ->exists();
+
+            if ($adaTargetKinerja) {
+                return false;
+            }
+
+            $dataSebelum = $kegiatan->toArray();
+
+            // Catat penghapusan Kegiatan pada Audit Log.
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'aktivitas' => 'DELETE',
+                'nama_tabel' => 'kegiatans',
+                'id_data' => $kegiatan->id_kegiatan,
+                'data_sebelum' => $dataSebelum,
+                'data_sesudah' => null,
+                'waktu_aktivitas' => now(),
+                'keterangan' => 'Menghapus Kegiatan beserta seluruh data turunannya.',
+            ]);
+
+            // Soft Delete seluruh Indikator.
+            $indikators->each(function ($indikator) {
+                $indikator->delete();
+            });
+
+            // Soft Delete seluruh Sub Kegiatan.
+            SubKegiatan::whereIn('id_sub_kegiatan', $subKegiatanIds)
+                ->get()
+                ->each(function ($subKegiatan) {
+                    $subKegiatan->delete();
+                });
+
+            // Soft Delete Kegiatan.
+            $kegiatan->delete();
+
+            return true;
+        });
+
+        if (!$berhasilDihapus) {
+            return response()->json([
+                'message' => 'Kegiatan tidak dapat dihapus karena terdapat Indikator yang sudah digunakan oleh Target Kinerja.',
+            ], 422);
+        }
+
         return response()->json([
-            'message' => 'Master Data Kegiatan tidak dapat dihapus agar tetap tersedia untuk penggunaan lintas tahun.',
-        ], 422);
+            'message' => 'Master Data Kegiatan beserta seluruh data turunannya berhasil dihapus.',
+        ]);
     }
 }

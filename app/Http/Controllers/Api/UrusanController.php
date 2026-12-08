@@ -4,6 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Urusan;
+use App\Models\Program;
+use App\Models\Kegiatan;
+use App\Models\SubKegiatan;
+use App\Models\Indikator;
+use App\Models\TargetKinerja;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -162,7 +167,7 @@ class UrusanController extends Controller
 
     public function destroy(Request $request, string $urusan)
     {
-        $dataUrusan = Urusan::withCount('programs')->find($urusan);
+        $dataUrusan = Urusan::find($urusan);
 
         if (!$dataUrusan) {
             return response()->json([
@@ -170,15 +175,46 @@ class UrusanController extends Controller
             ], 404);
         }
 
-        if ($dataUrusan->programs_count > 0) {
-            return response()->json([
-                'message' => 'Urusan tidak dapat dihapus karena masih digunakan oleh Program.',
-            ], 422);
-        }
+        $berhasilDihapus = DB::transaction(function () use ($request, $dataUrusan) {
 
-        DB::transaction(function () use ($request, $dataUrusan) {
+            // Ambil seluruh Program di bawah Urusan.
+            $programIds = Program::where('id_urusan', $dataUrusan->id_urusan)
+                ->pluck('id_program');
+
+            // Ambil seluruh Kegiatan di bawah Program.
+            $kegiatanIds = Kegiatan::whereIn('id_program', $programIds)
+                ->pluck('id_kegiatan');
+
+            // Ambil seluruh Sub Kegiatan di bawah Kegiatan.
+            $subKegiatanIds = SubKegiatan::whereIn('id_kegiatan', $kegiatanIds)
+                ->pluck('id_sub_kegiatan');
+
+            // Ambil Indikator yang terhubung langsung ke Program,
+            // Kegiatan, maupun Sub Kegiatan.
+            $indikators = Indikator::where(function ($query) use (
+                $programIds,
+                $kegiatanIds,
+                $subKegiatanIds
+            ) {
+                $query->whereIn('id_program', $programIds)
+                    ->orWhereIn('id_kegiatan', $kegiatanIds)
+                    ->orWhereIn('id_sub_kegiatan', $subKegiatanIds);
+            })->get();
+
+            $indikatorIds = $indikators->pluck('id_indikator');
+
+            // Lindungi seluruh Target Kinerja yang menggunakan Indikator.
+            $adaTargetKinerja = DB::table('target_kinerja')
+                ->whereIn('id_indikator', $indikatorIds)
+                ->exists();
+
+            if ($adaTargetKinerja) {
+                return false;
+            }
+
             $dataSebelum = $dataUrusan->toArray();
 
+            // Catat penghapusan Urusan pada Audit Log.
             AuditLog::create([
                 'user_id' => $request->user()->id,
                 'aktivitas' => 'Menghapus Master Urusan',
@@ -189,11 +225,46 @@ class UrusanController extends Controller
                 'keterangan' => 'Menghapus Urusan ' . $dataUrusan->nama_urusan,
             ]);
 
+            // Soft Delete seluruh Indikator.
+            $indikators->each(function ($indikator) {
+                $indikator->delete();
+            });
+
+            // Soft Delete seluruh Sub Kegiatan.
+            SubKegiatan::whereIn('id_sub_kegiatan', $subKegiatanIds)
+                ->get()
+                ->each(function ($subKegiatan) {
+                    $subKegiatan->delete();
+                });
+
+            // Soft Delete seluruh Kegiatan.
+            Kegiatan::whereIn('id_kegiatan', $kegiatanIds)
+                ->get()
+                ->each(function ($kegiatan) {
+                    $kegiatan->delete();
+                });
+
+            // Soft Delete seluruh Program.
+            Program::whereIn('id_program', $programIds)
+                ->get()
+                ->each(function ($program) {
+                    $program->delete();
+                });
+
+            // Soft Delete Urusan.
             $dataUrusan->delete();
+
+            return true;
         });
 
+        if (!$berhasilDihapus) {
+            return response()->json([
+                'message' => 'Urusan tidak dapat dihapus karena terdapat Indikator yang sudah digunakan oleh Target Kinerja.',
+            ], 422);
+        }
+
         return response()->json([
-            'message' => 'Master Urusan berhasil dihapus.',
+            'message' => 'Master Urusan beserta seluruh data turunannya berhasil dihapus.',
         ]);
     }
 

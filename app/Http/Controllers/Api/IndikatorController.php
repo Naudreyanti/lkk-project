@@ -422,7 +422,7 @@ class IndikatorController extends Controller
     }
 
     /**
-     * Master Data Indikator tidak dapat dihapus melalui API.
+     * Menghapus indikator menggunakan Soft Delete.
      */
     public function destroy(Request $request, string $id)
     {
@@ -440,8 +440,40 @@ class IndikatorController extends Controller
             ], 404);
         }
 
-        return response()->json([
-            'message' => 'Master Data Indikator tidak dapat dihapus agar tetap tersedia untuk penggunaan lintas tahun.',
-        ], 422);
+        return DB::transaction(function () use (
+            $indikator,
+            $request
+        ) {
+            $indikator->load($this->relasiIndikator());
+
+            if (
+                DB::table('target_kinerja')
+                    ->where('id_indikator', $indikator->id_indikator)
+                    ->exists()
+            ) {
+                return response()->json([
+                    'message' => 'Indikator tidak dapat dihapus karena sudah digunakan pada Target Kinerja.',
+                ], 422);
+            }
+
+            $dataSebelum = $indikator->toArray();
+
+            $indikator->delete();
+
+            AuditLog::create([
+                'user_id' => $request->user()->id,
+                'aktivitas' => 'DELETE',
+                'nama_tabel' => 'indikators',
+                'id_data' => $indikator->id_indikator,
+                'data_sebelum' => $dataSebelum,
+                'data_sesudah' => null,
+                'waktu_aktivitas' => now(),
+                'keterangan' => 'Menghapus data indikator menggunakan Soft Delete.',
+            ]);
+
+            return response()->json([
+                'message' => 'Indikator berhasil dihapus.',
+            ]);
+        });
     }
 }
