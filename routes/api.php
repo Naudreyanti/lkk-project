@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\CapaianOutcomeController;
 use App\Http\Controllers\Api\RealisasiKoefisienController;
 use App\Http\Controllers\Api\RataRataCapaianController;
 use App\Http\Controllers\Api\LaporanLkkController;
+use App\Http\Controllers\Api\BerandaController;
 
 // AUTH
 Route::post('/login', [AuthController::class, 'login']);
@@ -61,6 +62,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // SUPER ADMIN
     Route::middleware('role:super_admin')->prefix('super-admin')->group(function () {
+
+        // BERANDA SUPER ADMIN
+        Route::get('/beranda', [BerandaController::class, 'index']);
 
         // ADMIN BIDANG
         Route::get('/admin-bidang', [AdminBidangController::class, 'index']);

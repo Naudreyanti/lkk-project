@@ -60,6 +60,22 @@ class BerandaController extends Controller
         ->orderBy('kode_urusan')
         ->get();
 
+        // Menghitung jumlah Program berdasarkan master data.
+        // Tidak bergantung pada Target Kinerja atau Realisasi.
+        $jumlahProgram = $urusans->sum(function ($urusan) {
+            return $urusan->programs->count();
+        });
+
+        // Menghitung jumlah Sub Kegiatan berdasarkan master data.
+        // Tidak bergantung pada Target Kinerja atau Realisasi.
+        $jumlahSubKegiatan = $urusans->sum(function ($urusan) {
+            return $urusan->programs->sum(function ($program) {
+                return $program->kegiatans->sum(function ($kegiatan) {
+                    return $kegiatan->subKegiatans->count();
+                });
+            });
+        });
+
         $data = $urusans->map(function ($urusan) {
             $totalUrusan = 0;
 
@@ -222,6 +238,10 @@ class BerandaController extends Controller
                 'bulan' => $periode->bulan,
                 'tahun' => $periode->tahun,
             ],
+
+            // Jumlah master data Program dan Sub Kegiatan.
+            'jumlah_program' => $jumlahProgram,
+            'jumlah_sub_kegiatan' => $jumlahSubKegiatan,
 
             'data' => $data,
 
