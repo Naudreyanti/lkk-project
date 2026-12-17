@@ -69,13 +69,17 @@ class PeriodeController extends Controller
         return $namaBulan[$bulan];
     }
 
+    private function formatNamaPeriode(int $bulan, int $tahun): string
+    {
+        return $this->namaBulan($bulan) . ' ' . $tahun;
+    }
+
     /**
      * Memastikan 12 periode untuk tahun berjalan tersedia.
      *
-     * Periode yang sudah ada tidak akan dibuat ulang,
-     * diubah statusnya, atau ditimpa datanya.
-     *
      * Periode baru otomatis berstatus Terkunci.
+     * Nama periode selalu mengikuti bulan dan tahun.
+     * Data status dan waktu periode yang sudah ada dipertahankan.
      */
     private function pastikanPeriodeTahunBerjalan(): void
     {
@@ -83,19 +87,43 @@ class PeriodeController extends Controller
 
         DB::transaction(function () use ($tahunSekarang) {
             for ($bulan = 1; $bulan <= 12; $bulan++) {
-                Periode::firstOrCreate(
+                $namaPeriode = $this->formatNamaPeriode(
+                    $bulan,
+                    $tahunSekarang
+                );
+
+                $periode = Periode::firstOrCreate(
                     [
                         'tahun' => $tahunSekarang,
                         'bulan' => $bulan,
                     ],
                     [
-                        'nama_periode' => $this->namaBulan($bulan),
+                        'nama_periode' => $namaPeriode,
                         'status' => 'Terkunci',
                         'opened_at' => null,
                         'locked_at' => now(),
                         'locked_by' => null,
                     ]
                 );
+
+                // Perbaiki nama lama yang tidak sesuai.
+                // Tidak mengubah status maupun waktu periode.
+                if ($periode->nama_periode !== $namaPeriode) {
+                    $dataSebelum = $periode->toArray();
+
+                    $periode->nama_periode = $namaPeriode;
+                    $periode->save();
+                    $periode->refresh();
+
+                    $this->catatAudit(
+                        'UPDATE',
+                        $periode->id_periode,
+                        $dataSebelum,
+                        $periode->toArray(),
+                        'Memperbaiki nama periode menjadi '
+                            . $namaPeriode
+                    );
+                }
             }
         });
     }
@@ -122,7 +150,6 @@ class PeriodeController extends Controller
     // GET: Daftar periode.
     public function index(Request $request)
     {
-        // Otomatis memastikan periode tahun berjalan tersedia.
         $this->pastikanPeriodeTahunBerjalan();
 
         $validated = $request->validate(
@@ -137,8 +164,6 @@ class PeriodeController extends Controller
                     'integer',
                     'between:1,12',
                 ],
-  
-                // Filter hanya menerima status Terbuka dan Terkunci.
                 'status' => [
                     'sometimes',
                     Rule::in(['Terbuka', 'Terkunci']),
@@ -177,8 +202,6 @@ class PeriodeController extends Controller
     // GET: Detail periode.
     public function show(string $id)
     {
-        // Memastikan periode tahun berjalan tersedia
-        // meskipun endpoint detail diakses secara langsung.
         $this->pastikanPeriodeTahunBerjalan();
 
         $periode = Periode::whereIn(
@@ -233,7 +256,6 @@ class PeriodeController extends Controller
 
             $statusBaru = $validated['status'];
 
-            // Tidak perlu memperbarui atau membuat Audit Log jika status sama.
             if ($periode->status === $statusBaru) {
                 return [
                     'periode' => $periode,

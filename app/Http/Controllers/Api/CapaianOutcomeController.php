@@ -68,6 +68,9 @@ class CapaianOutcomeController extends Controller
     /**
      * Capaian Outcome/Output tingkat Sub Kegiatan.
      *
+     * Hanya Sub Kegiatan yang sudah dialokasikan
+     * melalui tabel bidang_sub_kegiatan yang dihitung.
+     *
      * Rumus:
      * Realisasi Koefisien/Volume
      * / Target Koefisien/Volume * 100
@@ -83,6 +86,22 @@ class CapaianOutcomeController extends Controller
         );
 
         return DB::table('sub_kegiatans')
+            ->whereNull('sub_kegiatans.deleted_at')
+            ->whereExists(function ($query) use ($bidangId) {
+                $query->select(DB::raw(1))
+                    ->from('bidang_sub_kegiatan')
+                    ->whereColumn(
+                        'bidang_sub_kegiatan.id_sub_kegiatan',
+                        'sub_kegiatans.id_sub_kegiatan'
+                    );
+
+                if ($bidangId !== null) {
+                    $query->where(
+                        'bidang_sub_kegiatan.id_bidang',
+                        $bidangId
+                    );
+                }
+            })
             ->leftJoin(
                 'kegiatans',
                 'kegiatans.id_kegiatan',
@@ -107,7 +126,11 @@ class CapaianOutcomeController extends Controller
                     ->where('target_kinerja.tahun', '=', $tahun);
 
                 if ($bidangId !== null) {
-                    $join->where('target_kinerja.bidang_id', '=', $bidangId);
+                    $join->where(
+                        'target_kinerja.bidang_id',
+                        '=',
+                        $bidangId
+                    );
                 }
             })
             ->leftJoinSub(
@@ -160,7 +183,7 @@ class CapaianOutcomeController extends Controller
     /**
      * Menghitung rata-rata Outcome/Output tingkat Kegiatan.
      *
-     * Rata-rata seluruh Sub Kegiatan dalam Kegiatan.
+     * Rata-rata seluruh Sub Kegiatan yang dialokasikan.
      */
     public function queryKegiatan(
         int $tahun,
@@ -174,7 +197,7 @@ class CapaianOutcomeController extends Controller
         );
 
         return DB::table('kegiatans')
-            ->leftJoinSub(
+            ->joinSub(
                 $subKegiatan,
                 'capaian_sub_kegiatan',
                 function ($join) {
@@ -205,7 +228,7 @@ class CapaianOutcomeController extends Controller
     /**
      * Menghitung rata-rata Outcome/Output tingkat Program.
      *
-     * Rata-rata seluruh Kegiatan dalam Program.
+     * Rata-rata seluruh Kegiatan yang memiliki alokasi.
      */
     public function queryProgram(
         int $tahun,
@@ -219,7 +242,7 @@ class CapaianOutcomeController extends Controller
         );
 
         return DB::table('programs')
-            ->leftJoinSub(
+            ->joinSub(
                 $kegiatan,
                 'capaian_kegiatan',
                 function ($join) {
@@ -250,7 +273,7 @@ class CapaianOutcomeController extends Controller
     /**
      * Menghitung rata-rata Outcome/Output tingkat Urusan.
      *
-     * Rata-rata seluruh Program dalam Urusan.
+     * Rata-rata seluruh Program yang memiliki alokasi.
      */
     private function queryUrusan(
         int $tahun,
@@ -264,7 +287,7 @@ class CapaianOutcomeController extends Controller
         );
 
         return DB::table('urusans')
-            ->leftJoinSub(
+            ->joinSub(
                 $program,
                 'capaian_program',
                 function ($join) {
@@ -409,7 +432,7 @@ class CapaianOutcomeController extends Controller
     /**
      * Menghitung Jumlah Total Outcome/Output.
      *
-     * Rata-rata seluruh nilai Program.
+     * Rata-rata seluruh Program yang memiliki alokasi.
      */
     public function total(Request $request)
     {

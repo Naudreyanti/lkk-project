@@ -33,12 +33,6 @@ class LaporanLkkExport implements FromView, WithEvents
 
                 $sheet = $event->sheet->getDelegate();
 
-                /*
-                |--------------------------------------------------------------------------
-                | Penyesuaian posisi baris berdasarkan filter Bidang
-                |--------------------------------------------------------------------------
-                */
-
                 $offset = !empty($this->data['bidang']) ? 1 : 0;
 
                 $barisAwalHeader = 7 + $offset;
@@ -57,9 +51,7 @@ class LaporanLkkExport implements FromView, WithEvents
                 $barisJudulUpaya = $barisAwalData + $jumlahBarisTampil + 3;
 
                 /*
-                |--------------------------------------------------------------------------
                 | Posisi tanda tangan
-                |--------------------------------------------------------------------------
                 */
 
                 $barisTanggalTtd = $barisJudulUpaya + 3;
@@ -74,9 +66,7 @@ class LaporanLkkExport implements FromView, WithEvents
                 $barisNipTtd = $barisJudulUpaya + 9;
 
                 /*
-                |--------------------------------------------------------------------------
                 | Palet warna resmi
-                |--------------------------------------------------------------------------
                 */
 
                 $warnaPutih = 'FFFFFF';
@@ -88,15 +78,13 @@ class LaporanLkkExport implements FromView, WithEvents
                 $warnaHitam = '000000';
 
                 /*
-                |--------------------------------------------------------------------------
                 | Lebar kolom
-                |--------------------------------------------------------------------------
                 */
 
                 $lebarKolom = [
-                    'A' => 34,
-                    'B' => 42,
-                    'C' => 40,
+                    'A' => 36,
+                    'B' => 48,
+                    'C' => 46,
                     'D' => 20,
                     'E' => 17,
                     'F' => 20,
@@ -104,18 +92,12 @@ class LaporanLkkExport implements FromView, WithEvents
                     'H' => 15,
                     'I' => 18,
                     'J' => 18,
-                    'K' => 36,
+                    'K' => 38,
                 ];
 
                 foreach ($lebarKolom as $kolom => $lebar) {
                     $sheet->getColumnDimension($kolom)->setWidth($lebar);
                 }
-
-                /*
-                |--------------------------------------------------------------------------
-                | Font dan tampilan umum
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->getStyle('A1:K1000')
                     ->getFont()
@@ -130,9 +112,7 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->setWrapText(true);
 
                 /*
-                |--------------------------------------------------------------------------
                 | Background laporan
-                |--------------------------------------------------------------------------
                 */
 
                 $sheet->getStyle('A1:K1000')
@@ -142,9 +122,7 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->setRGB($warnaPutih);
 
                 /*
-                |--------------------------------------------------------------------------
                 | Judul laporan
-                |--------------------------------------------------------------------------
                 */
 
                 $sheet->getStyle('A1:K1')
@@ -163,15 +141,12 @@ class LaporanLkkExport implements FromView, WithEvents
                 $sheet->getRowDimension(2)->setRowHeight(12);
 
                 /*
-                |--------------------------------------------------------------------------
                 | Informasi laporan sebelah kiri
-                |--------------------------------------------------------------------------
                 */
 
                 $barisAkhirInformasi = 6 + $offset;
 
                 // Label informasi dibuat tebal dan rata kiri.
-                // Titik dua sudah ditambahkan melalui Blade.
                 $sheet->getStyle("A3:A{$barisAkhirInformasi}")
                     ->getFont()
                     ->setBold(true);
@@ -195,12 +170,6 @@ class LaporanLkkExport implements FromView, WithEvents
 
                 $sheet->getRowDimension(4)->setRowHeight(30);
 
-                /*
-                |--------------------------------------------------------------------------
-                | Kotak informasi jumlah
-                |--------------------------------------------------------------------------
-                */
-
                 $sheet->getStyle('F3:K5')
                     ->getFill()
                     ->setFillType(Fill::FILL_SOLID)
@@ -214,7 +183,6 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->getColor()
                     ->setARGB('FF' . $warnaHitam);
 
-                // Nilai jumlah tetap menggunakan font tebal seperti sebelumnya.
                 $sheet->getStyle('H3:K5')
                     ->getFont()
                     ->setBold(true)
@@ -245,12 +213,6 @@ class LaporanLkkExport implements FromView, WithEvents
                 foreach ([3, 4, 5] as $baris) {
                     $sheet->getRowDimension($baris)->setRowHeight(22);
                 }
-
-                /*
-                |--------------------------------------------------------------------------
-                | Header utama tabel
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->getStyle(
                     "A{$barisAwalHeader}:K{$barisAkhirHeader}"
@@ -298,12 +260,6 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->getColor()
                     ->setRGB($warnaHitam);
 
-                /*
-                |--------------------------------------------------------------------------
-                | Tinggi header
-                |--------------------------------------------------------------------------
-                */
-
                 // Header utama.
                 $sheet->getRowDimension($barisAwalHeader)->setRowHeight(42);
 
@@ -312,12 +268,6 @@ class LaporanLkkExport implements FromView, WithEvents
 
                 // Nomor kolom.
                 $sheet->getRowDimension($barisAkhirHeader)->setRowHeight(22);
-
-                /*
-                |--------------------------------------------------------------------------
-                | Header Koefisien / Volume
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->setCellValue(
                     "E{$barisSubHeader}",
@@ -329,33 +279,16 @@ class LaporanLkkExport implements FromView, WithEvents
                     "KOEFISIEN/\nVOLUME"
                 );
 
-                /*
-                |--------------------------------------------------------------------------
-                | Header Anggaran / Keuangan
-                |--------------------------------------------------------------------------
-                */
-
                 $sheet->setCellValue(
                     "I{$barisSubHeader}",
                     "ANGGARAN/\nKEUANGAN"
                 );
-
-                /*
-                |--------------------------------------------------------------------------
-                | Header Outcome / Output
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->setCellValue(
                     "J{$barisSubHeader}",
                     "OUTCOME/\nOUTPUT"
                 );
 
-                /*
-                |--------------------------------------------------------------------------
-                | Header Target dan Realisasi Anggaran
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->setCellValue(
                     "D{$barisSubHeader}",
@@ -367,11 +300,6 @@ class LaporanLkkExport implements FromView, WithEvents
                     "ANGGARAN\n(Rp)"
                 );
 
-                /*
-                |--------------------------------------------------------------------------
-                | Alignment khusus header subkolom
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->getStyle(
                     "D{$barisSubHeader}:J{$barisSubHeader}"
@@ -380,12 +308,6 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->setHorizontal('center')
                     ->setVertical('center')
                     ->setWrapText(true);
-
-                /*
-                |--------------------------------------------------------------------------
-                | Alignment khusus header utama
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->getStyle(
                     "A{$barisAwalHeader}:K{$barisAwalHeader}"
@@ -396,9 +318,7 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->setWrapText(true);
 
                 /*
-                |--------------------------------------------------------------------------
-                | Warna baris berdasarkan tingkat data
-                |--------------------------------------------------------------------------
+                Warna baris berdasarkan tingkat data
                 */
 
                 foreach ($this->data['baris'] ?? [] as $index => $item) {
@@ -418,17 +338,18 @@ class LaporanLkkExport implements FromView, WithEvents
                         ->getStartColor()
                         ->setRGB($warnaBaris);
 
+                    // Kolom E (Target Volume) dan G (Realisasi Volume)
+                    // dikosongkan khusus baris Urusan.
+                    if (($item['tingkat'] ?? '') === 'urusan') {
+                        $sheet->setCellValue("E{$barisExcel}", null);
+                        $sheet->setCellValue("G{$barisExcel}", null);
+                    }
+
                     // Kolom K hanya menampilkan nilai pada baris total.
                     if (($item['tingkat'] ?? '') !== 'total') {
                         $sheet->setCellValue("K{$barisExcel}", null);
                     }
                 }
-
-                /*
-                |--------------------------------------------------------------------------
-                | Format angka dan isi tabel
-                |--------------------------------------------------------------------------
-                */
 
                 if ($jumlahBarisData > 0) {
 
@@ -458,19 +379,11 @@ class LaporanLkkExport implements FromView, WithEvents
                         ->getNumberFormat()
                         ->setFormatCode('#,##0.00');
 
-                    // Capaian: tampilkan angka tanpa simbol persen.
-                    // Tidak mengubah nilai atau rumus perhitungan.
                     $sheet->getStyle(
                         "I{$barisAwalData}:J{$barisAkhirData}"
                     )
                         ->getNumberFormat()
                         ->setFormatCode('0.00');
-
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Alignment isi tabel
-                    |--------------------------------------------------------------------------
-                    */
 
                     $sheet->getStyle(
                         "A{$barisAwalData}:A{$barisAkhirData}"
@@ -520,12 +433,6 @@ class LaporanLkkExport implements FromView, WithEvents
                         ->setVertical('center')
                         ->setWrapText(true);
 
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Border isi tabel
-                    |--------------------------------------------------------------------------
-                    */
-
                     $sheet->getStyle(
                         "A{$barisAwalData}:K{$barisAkhirData}"
                     )
@@ -536,9 +443,7 @@ class LaporanLkkExport implements FromView, WithEvents
                         ->setRGB($warnaHitam);
 
                     /*
-                    |--------------------------------------------------------------------------
-                    | Tinggi baris menyesuaikan teks
-                    |--------------------------------------------------------------------------
+                    Tinggi baris menyesuaikan panjang teks
                     */
 
                     for (
@@ -550,24 +455,38 @@ class LaporanLkkExport implements FromView, WithEvents
 
                         $indikator = (string) $sheet->getCell("C{$baris}")->getValue();
 
-                        $panjangNama = mb_strlen($nama);
-                        $panjangIndikator = mb_strlen($indikator);
+                        // Perkiraan jumlah baris teks berdasarkan lebar kolom.
+                        $jumlahBarisNama = 0;
 
-                        $tinggi = max(
-                            30,
-                            ceil($panjangNama / 42) * 15,
-                            ceil($panjangIndikator / 40) * 15
+                        foreach (preg_split('/\r\n|\r|\n/', $nama) as $teks) {
+                            $jumlahBarisNama += max(
+                                1,
+                                ceil(mb_strlen($teks) / $lebarKolom['B'])
+                            );
+                        }
+
+                        $jumlahBarisIndikator = 0;
+
+                        foreach (preg_split('/\r\n|\r|\n/', $indikator) as $teks) {
+                            $jumlahBarisIndikator += max(
+                                1,
+                                ceil(mb_strlen($teks) / $lebarKolom['C'])
+                            );
+                        }
+
+                        $jumlahBarisTeks = max(
+                            1,
+                            $jumlahBarisNama,
+                            $jumlahBarisIndikator
                         );
 
-                        $tinggi = min($tinggi, 90);
+                        $tinggi = max(30, $jumlahBarisTeks * 15);
 
                         $sheet->getRowDimension($baris)->setRowHeight($tinggi);
                     }
 
                     /*
-                    |--------------------------------------------------------------------------
-                    | Baris Total
-                    |--------------------------------------------------------------------------
+                    Baris Tota
                     */
 
                     $sheet->getStyle(
@@ -578,9 +497,7 @@ class LaporanLkkExport implements FromView, WithEvents
                 }
 
                 /*
-                |--------------------------------------------------------------------------
-                | Judul Faktor Penghambat dan Upaya Tindak Lanjut
-                |--------------------------------------------------------------------------
+                Judul Faktor Penghambat dan Upaya Tindak Lanjut
                 */
 
                 $sheet->getStyle(
@@ -595,17 +512,10 @@ class LaporanLkkExport implements FromView, WithEvents
                     ->getFont()
                     ->setBold(true);
 
-                /*
-                |--------------------------------------------------------------------------
-                | Ruang tanda tangan
-                |--------------------------------------------------------------------------
-                */
-
                 // Tanggal dan jabatan.
                 $sheet->getRowDimension($barisTanggalTtd)->setRowHeight(22);
                 $sheet->getRowDimension($barisJabatanTtd)->setRowHeight(30);
 
-                // Tiga baris kosong untuk ruang tanda tangan manual.
                 for (
                     $baris = $barisRuangTtdAwal;
                     $baris <= $barisRuangTtdAkhir;
@@ -617,12 +527,6 @@ class LaporanLkkExport implements FromView, WithEvents
                 // Nama dan NIP.
                 $sheet->getRowDimension($barisNamaTtd)->setRowHeight(22);
                 $sheet->getRowDimension($barisNipTtd)->setRowHeight(22);
-
-                /*
-                |--------------------------------------------------------------------------
-                | Pengaturan halaman cetak
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->getPageSetup()
                     ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
@@ -645,12 +549,6 @@ class LaporanLkkExport implements FromView, WithEvents
                         $barisAwalHeader,
                         $barisAkhirHeader
                     );
-
-                /*
-                |--------------------------------------------------------------------------
-                | Freeze header
-                |--------------------------------------------------------------------------
-                */
 
                 $sheet->freezePane("A{$barisAwalData}");
             },

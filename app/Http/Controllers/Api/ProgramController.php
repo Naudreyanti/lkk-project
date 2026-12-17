@@ -125,9 +125,9 @@ class ProgramController extends Controller
                 'max:255',
             ],
 
-            'id_bidang' => ['prohibited'],
             'status' => ['prohibited'],
             'tahun' => ['prohibited'],
+            'id_bidang' => ['prohibited'],
         ];
     }
 
@@ -182,7 +182,7 @@ class ProgramController extends Controller
                 'id_data' => $program->id_program,
                 'data_sebelum' => null,
                 'data_sesudah' => $program->toArray(),
-                'keterangan' => 'Menambahkan Program beserta Indikator.',
+                'keterangan' => 'Menambahkan Program beserta Indikator secara global.',
             ]);
 
             return $program;
@@ -255,6 +255,7 @@ class ProgramController extends Controller
             ]);
 
             $dataSebelum = $program->toArray();
+
             $dataIndikator = $validated['indikator'] ?? null;
 
             unset($validated['indikator']);
@@ -285,7 +286,7 @@ class ProgramController extends Controller
                 'id_data' => $program->id_program,
                 'data_sebelum' => $dataSebelum,
                 'data_sesudah' => $program->toArray(),
-                'keterangan' => 'Memperbarui Program dan/atau Indikator.',
+                'keterangan' => 'Memperbarui Program dan Indikator.',
             ]);
 
             return $program;
@@ -351,6 +352,11 @@ class ProgramController extends Controller
             if ($adaTargetKinerja) {
                 return false;
             }
+
+            // Hapus seluruh alokasi Sub Kegiatan dari Bidang terkait.
+            DB::table('bidang_sub_kegiatan')
+                ->whereIn('id_sub_kegiatan', $subKegiatanIds)
+                ->delete();
 
             $dataSebelum = $program->toArray();
 

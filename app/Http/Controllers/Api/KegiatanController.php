@@ -355,6 +355,11 @@ class KegiatanController extends Controller
                 return false;
             }
 
+            // Hapus seluruh alokasi Sub Kegiatan dari Bidang terkait.
+            DB::table('bidang_sub_kegiatan')
+                ->whereIn('id_sub_kegiatan', $subKegiatanIds)
+                ->delete();
+
             $dataSebelum = $kegiatan->toArray();
 
             // Catat penghapusan Kegiatan pada Audit Log.

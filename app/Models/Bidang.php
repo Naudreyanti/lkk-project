@@ -33,6 +33,18 @@ class Bidang extends Model
         )->withTimestamps();
     }
 
+    public function subKegiatans(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            SubKegiatan::class,
+            'bidang_sub_kegiatan',
+            'id_bidang',
+            'id_sub_kegiatan',
+            'id',
+            'id_sub_kegiatan'
+        )->withTimestamps();
+    }
+
     /**
      * Relasi ke Target Kinerja yang menjadi tanggung jawab Bidang.
      */

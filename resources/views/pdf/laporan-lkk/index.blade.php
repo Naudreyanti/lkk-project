@@ -412,8 +412,11 @@
                             : '' }}
                     </td>
 
+                    <!-- TARGET VOLUME -->
                     <td class="angka">
-                        {{ $baris['target_volume'] ?? '' }}
+                        {{ ($baris['tingkat'] ?? '') === 'urusan'
+                            ? ''
+                            : ($baris['target_volume'] ?? '') }}
                     </td>
 
                     <!-- REALISASI ANGGARAN -->
@@ -423,8 +426,11 @@
                             : '' }}
                     </td>
 
+                    <!-- REALISASI VOLUME -->
                     <td class="angka">
-                        {{ $baris['realisasi_volume'] ?? '' }}
+                        {{ ($baris['tingkat'] ?? '') === 'urusan'
+                            ? ''
+                            : ($baris['realisasi_volume'] ?? '') }}
                     </td>
 
                     <td class="tengah">

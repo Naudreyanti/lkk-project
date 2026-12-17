@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
@@ -26,6 +27,15 @@ class RoleMiddleware
                 'message' => 'Akun kamu sedang dinonaktifkan. Silakan hubungi Super Admin.',
             ], 403);
         }
+
+        // Logging sementara untuk pemeriksaan role.
+        Log::info('Pemeriksaan Role Middleware', [
+            'user_id' => $user->id,
+            'user_role' => $user->role,
+            'allowed_roles' => $roles,
+            'status_akun' => $user->status_akun,
+            'url' => $request->path(),
+        ]);
 
         if (!in_array($user->role, $roles, true)) {
             return response()->json([

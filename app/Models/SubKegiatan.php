@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class SubKegiatan extends Model
 {
@@ -44,5 +45,17 @@ class SubKegiatan extends Model
             'id_sub_kegiatan',
             'id_sub_kegiatan'
         );
+    }
+
+    public function bidangs(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Bidang::class,
+            'bidang_sub_kegiatan',
+            'id_sub_kegiatan',
+            'id_bidang',
+            'id_sub_kegiatan',
+            'id'
+        )->withTimestamps();
     }
 }

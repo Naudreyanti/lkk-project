@@ -96,6 +96,7 @@ class AuthController extends Controller
                 'role' => $user->role,
                 'bidang' => $user->bidang,
                 'status_akun' => $user->status_akun,
+                'tahun_anggaran' => now()->year,
             ],
         ]);
     }

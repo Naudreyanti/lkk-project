@@ -339,6 +339,11 @@ class SubKegiatanController extends Controller
                 return false;
             }
 
+            // Hapus alokasi Sub Kegiatan dari Bidang terkait.
+            DB::table('bidang_sub_kegiatan')
+                ->where('id_sub_kegiatan', $subKegiatan->id_sub_kegiatan)
+                ->delete();
+
             AuditLog::create([
                 'user_id' => $request->user()->id,
                 'aktivitas' => 'DELETE',

@@ -23,7 +23,10 @@ use App\Http\Controllers\Api\CapaianOutcomeController;
 use App\Http\Controllers\Api\RealisasiKoefisienController;
 use App\Http\Controllers\Api\RataRataCapaianController;
 use App\Http\Controllers\Api\LaporanLkkController;
+use App\Http\Controllers\Api\MasterDataPreviewController;
 use App\Http\Controllers\Api\BerandaController;
+use App\Http\Controllers\Api\BidangSubKegiatanController;
+use App\Http\Controllers\Api\BerandaAdminBidangController;
 
 // AUTH
 Route::post('/login', [AuthController::class, 'login']);
@@ -43,8 +46,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/me', [AuthController::class, 'updateProfile']);
 
     // REALISASI TARGET BULANAN
-    // Super Admin dan Admin Bidang dapat mengakses.
-    // Pembatasan role dan bidang diperiksa di controller.
     Route::get('/admin-bidang/realisasi-target-bulanan', [
         RealisasiTargetBulananController::class,
         'index'
@@ -99,6 +100,23 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/satuan', [SatuanController::class, 'store']);
         Route::put('/satuan/{satuan}', [SatuanController::class, 'update']);
         Route::delete('/satuan/{satuan}', [SatuanController::class, 'destroy']);
+
+        // ALOKASI SUB KEGIATAN PER BIDANG
+        Route::get('/bidang/{id}/sub-kegiatan', [
+            BidangSubKegiatanController::class,
+            'index'
+        ]);
+
+        Route::put('/bidang/{id}/sub-kegiatan', [
+            BidangSubKegiatanController::class,
+            'update'
+        ]);
+
+        // PREVIEW LKK MASTER DATA
+        Route::get('/master-data/preview-lkk', [
+            MasterDataPreviewController::class,
+            'index'
+        ]);
 
         // TARGET KINERJA
         Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);
@@ -158,6 +176,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware(['role:admin_bidang', 'akun.aktif'])
         ->prefix('admin-bidang')
         ->group(function () {
+
+            // BERANDA ADMIN BIDANG
+            Route::get('/beranda', [BerandaAdminBidangController::class, 'index']);
 
             // TARGET KINERJA
             Route::get('/target-kinerja', [TargetKinerjaController::class, 'index']);

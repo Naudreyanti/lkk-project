@@ -82,10 +82,6 @@ class TargetKinerjaController extends Controller
         ];
     }
 
-    /**
-     * Mengambil indikator dan kode secara otomatis
-     * berdasarkan tingkat yang dipilih.
-     */
     private function ambilDataTarget(
         string $tingkat,
         string $idData
@@ -156,6 +152,49 @@ class TargetKinerjaController extends Controller
             'id_indikator' => $indikator->id_indikator,
             'kode_rekening' => trim($kode),
         ];
+    }
+
+    private function validasiAlokasiBidang(
+        string $tingkat,
+        string $idData,
+        int $bidangId
+    ): void {
+        if ($tingkat === 'program') {
+            $sesuai = Program::where('id_program', $idData)
+                ->whereHas(
+                    'kegiatans.subKegiatans.bidangs',
+                    function ($query) use ($bidangId) {
+                        $query->where('bidangs.id', $bidangId);
+                    }
+                )
+                ->exists();
+        } elseif ($tingkat === 'kegiatan') {
+            $sesuai = Kegiatan::where('id_kegiatan', $idData)
+                ->whereHas(
+                    'subKegiatans.bidangs',
+                    function ($query) use ($bidangId) {
+                        $query->where('bidangs.id', $bidangId);
+                    }
+                )
+                ->exists();
+        } else {
+            $sesuai = SubKegiatan::where('id_sub_kegiatan', $idData)
+                ->whereHas(
+                    'bidangs',
+                    function ($query) use ($bidangId) {
+                        $query->where('bidangs.id', $bidangId);
+                    }
+                )
+                ->exists();
+        }
+
+        if (!$sesuai) {
+            throw ValidationException::withMessages([
+                'bidang_id' => [
+                    'Data yang dipilih belum dialokasikan ke Bidang tersebut.',
+                ],
+            ]);
+        }
     }
 
     /**
@@ -233,17 +272,20 @@ class TargetKinerjaController extends Controller
     }
 
     /**
-     * Memeriksa duplikasi Target Kinerja.
+     * Memeriksa duplikasi Target Kinerja berdasarkan
+     * indikator, kode rekening, tahun, dan Bidang.
      */
     private function validasiDuplikasi(
         string $idIndikator,
         string $kodeRekening,
         int $tahun,
+        int $bidangId,
         ?string $idTarget = null
     ): void {
         $query = TargetKinerja::where('id_indikator', $idIndikator)
             ->where('kode_rekening', $kodeRekening)
-            ->where('tahun', $tahun);
+            ->where('tahun', $tahun)
+            ->where('bidang_id', $bidangId);
 
         if ($idTarget !== null) {
             $query->where(
@@ -256,7 +298,7 @@ class TargetKinerjaController extends Controller
         if ($query->exists()) {
             throw ValidationException::withMessages([
                 'id_data' => [
-                    'Target Kinerja untuk data dan tahun tersebut sudah tersedia.',
+                    'Target Kinerja untuk data, Bidang, dan tahun tersebut sudah tersedia.',
                 ],
             ]);
         }
@@ -372,10 +414,17 @@ class TargetKinerjaController extends Controller
                 $validated['id_data']
             );
 
+            $this->validasiAlokasiBidang(
+                $validated['tingkat'],
+                $validated['id_data'],
+                (int) $validated['bidang_id']
+            );
+
             $this->validasiDuplikasi(
                 $dataTarget['id_indikator'],
                 $dataTarget['kode_rekening'],
-                $tahunSekarang
+                $tahunSekarang,
+                (int) $validated['bidang_id']
             );
 
             $target = TargetKinerja::create([
@@ -484,11 +533,18 @@ class TargetKinerjaController extends Controller
                 $validated['id_data']
             );
 
+            $this->validasiAlokasiBidang(
+                $validated['tingkat'],
+                $validated['id_data'],
+                (int) $validated['bidang_id']
+            );
+
             // Gunakan tahun asli Target Kinerja.
             $this->validasiDuplikasi(
                 $dataTarget['id_indikator'],
                 $dataTarget['kode_rekening'],
                 (int) $target->tahun,
+                (int) $validated['bidang_id'],
                 $target->id_target_kinerja
             );
 
